@@ -140,6 +140,13 @@
       }
       return `${Math.round(amount)} ml`;
     }
+    if (unit === 'g') {
+      if (amount >= 1000) {
+        const kg = (amount / 1000).toFixed(amount % 1000 === 0 ? 0 : 2).replace(/\.?0+$/, '');
+        return `${kg} kg`;
+      }
+      return `${Math.round(amount)} g`;
+    }
     if (unit === 'u') {
       const r = Math.round(amount * 4) / 4;
       return `${formatFraction(r)} u.`;
@@ -1250,6 +1257,7 @@
       <input type="number" class="input-text r-ing-amt" style="min-height:38px; padding:6px;" value="50" min="0.25" step="any" required />
       <select class="input-select r-ing-unit" style="min-height:38px; padding:6px;">
         <option value="ml">ml</option>
+        <option value="g">g</option>
         <option value="u">u.</option>
         <option value="hojas">hojas</option>
         <option value="cditas">cditas</option>

@@ -122,6 +122,7 @@
     { id: 'naranja', name: 'Naranjas', category: 'extra', unit: 'u', bottleSize: 4, packLabel: 'bolsa x4 naranjas', icon: 'citrus' },
     { id: 'menta', name: 'Menta fresca', category: 'extra', unit: 'hojas', bottleSize: 40, packLabel: 'atado de menta', icon: 'herbs' },
     { id: 'azucar', name: 'Azúcar', category: 'extra', unit: 'cditas', bottleSize: 40, packLabel: 'paquete 500 g', icon: 'sweet' },
+    { id: 'helado_limon', name: 'Helado de limón (al agua)', category: 'extra', unit: 'g', bottleSize: 500, packLabel: 'pote ½ kg (500 g)', icon: 'ice_cream' },
     { id: 'fruta_estacion', name: 'Fruta de estación (durazno/frutilla/manzana)', category: 'extra', unit: 'porc', bottleSize: 8, packLabel: 'mix 1 kg de fruta', icon: 'citrus' }
   ];
 
@@ -598,6 +599,32 @@
         'Llená la jarra hasta la mitad con hielo (y rodajas de limón si tenés).',
         'Verté los {vino_tinto} de vino tinto y los {lima_limon} de gaseosa lima-limón en partes iguales.',
         'Revolvé suave y llevá a la mesa.'
+      ]
+    },
+    {
+      id: 'lemon_champ',
+      name: 'Lemon Champ',
+      category: 'ESPUMANTE & VINO',
+      fromPdf: false,
+      art: 'lemon_champ',
+      note: 'Clásico fresco de brindis: espumante extra brut bien frío y helado de limón al agua.',
+      ingredients: [
+        { id: 'espumante', amount: 125, unit: 'ml' },
+        { id: 'helado_limon', amount: 65, unit: 'g' },
+        { id: 'hielo', amount: 0.5, unit: 'porc', display: 'hielo roto (opcional)', optional: true },
+        { id: 'limon', amount: 0.15, unit: 'u', display: 'rodaja de limón o menta (opcional)', optional: true }
+      ],
+      stepsGlass: [
+        'Colocá {helado_limon} de helado de limón (mejor al agua, más fresco y liviano) en una copa bien fría.',
+        'Si querés efecto granizado, sumá un poquito de hielo roto ({hielo}).',
+        'Verté de a poco los {espumante} de espumante bien frío (ideal extra brut o brut nature para que no empalague) porque hace espuma.',
+        'Mezclá apenas con cuchara larga o dejalo cremoso y decorá con una rodajita de limón o menta.'
+      ],
+      stepsPitcher: [
+        'En una jarra bien fría (o licuadora con pulso corto), colocá {helado_limon} de helado de limón al agua (entre 250 g y 500 g según qué tan cremoso lo prefieras).',
+        'Opcional: agregá 1 a 2 tazas de hielo roto ({hielo}) si buscás efecto granizado.',
+        'Sumá despacio los {espumante} de espumante bien helado (extra brut o brut nature) revolviendo suave para controlar la espuma.',
+        'Serví enseguida en copas (rinde 4 a 6 copas) y decorá con rodajas de limón o hojitas de menta.'
       ]
     },
 

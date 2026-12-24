@@ -218,6 +218,7 @@
     { id: 'tinto_verano', label: 'Vino Tinto' },
     { id: 'fernet', label: 'Fernet' },
     { id: 'clerico', label: 'Jarra Clericó' },
+    { id: 'lemon_champ', label: 'Lemon Champ' },
     { id: 'sunrise', label: 'Sunrise' }
   ];
 
@@ -234,6 +235,18 @@
         <path d="M17 18 L55 18 L50 70 C48 75, 24 75, 22 70 Z" fill="#2F1810" fill-opacity="0.92" stroke="${stroke}" stroke-width="2"/>
         <path d="M17 18 C22 12, 50 12, 55 18 L54 28 C44 31, 28 31, 18 28 Z" fill="#EAD6BA" stroke="${stroke}" stroke-width="1.5"/>
         <rect x="25" y="34" width="12" height="12" rx="2" transform="rotate(-10 31 40)" fill="#7A523B" fill-opacity="0.5" stroke="#C9A88A" stroke-width="1.1"/>
+      `;
+    } else if (artId === 'lemon_champ') {
+      inner = `
+        <path d="M46 18 C54 8, 62 12, 50 22 Z" fill="#5E9C4B" stroke="${stroke}" stroke-width="1.4"/>
+        <circle cx="24" cy="20" r="8" fill="#E8D856" stroke="${stroke}" stroke-width="1.5"/>
+        <circle cx="24" cy="20" r="5" fill="#FBF7C6"/>
+        <path d="M22 20 L50 20 C51 42, 46 50, 36 51 C26 50, 21 42, 22 20 Z" fill="#F5F3B8" fill-opacity="0.92" stroke="${stroke}" stroke-width="2"/>
+        <path d="M21 20 C24 12, 34 11, 37 16 C42 12, 50 14, 51 20 C45 24, 27 24, 21 20 Z" fill="#FFFDF2" stroke="${stroke}" stroke-width="1.6"/>
+        <circle cx="32" cy="34" r="1.8" fill="#FFFFFF"/>
+        <circle cx="40" cy="40" r="2" fill="#FFFFFF"/>
+        <line x1="36" y1="51" x2="36" y2="70" stroke="${stroke}" stroke-width="2"/>
+        <ellipse cx="36" cy="71" rx="13" ry="3.2" fill="#EDEAE2" stroke="${stroke}" stroke-width="1.6"/>
       `;
     } else if (artId === 'clerico') {
       inner = `
@@ -274,6 +287,7 @@
     { id: 'citrus', label: 'Limón / Lima / Naranja', color: '#78A83B' },
     { id: 'herbs', label: 'Menta / Romero', color: '#3E7A48' },
     { id: 'ice', label: 'Hielo', color: '#8DC2DC' },
+    { id: 'ice_cream', label: 'Helado de limón', color: '#E5DC68' },
     { id: 'sweet', label: 'Azúcar / Almíbar / Extras', color: '#D4A45B' }
   ];
 
@@ -303,6 +317,15 @@
         <rect x="10" y="24" width="18" height="18" rx="3" transform="rotate(-10 19 33)" fill="${ratio > 0 ? '#CDE8F6' : '#E7E1D6'}" stroke="${st}" stroke-width="1.8"/>
         <rect x="26" y="16" width="18" height="18" rx="3" transform="rotate(12 35 25)" fill="${ratio > 0 ? '#B7DDF2' : '#E7E1D6'}" stroke="${st}" stroke-width="1.8"/>
         <rect x="22" y="30" width="16" height="16" rx="3" transform="rotate(6 30 38)" fill="${ratio > 0 ? '#E3F3FC' : '#EFEAE0'}" stroke="${st}" stroke-width="1.8"/>
+      </svg>`;
+    }
+    if (iconId === 'ice_cream') {
+      return `<svg width="${size}" height="${size}" viewBox="0 0 56 56" aria-hidden="true">
+        <circle cx="28" cy="21" r="11" fill="${ratio > 0 ? '#F4EF9A' : '#E7E1D6'}" stroke="${st}" stroke-width="1.8"/>
+        <circle cx="21" cy="23" r="6.5" fill="${ratio > 0 ? '#FAF7C5' : '#EFEAE0'}" stroke="${st}" stroke-width="1.5"/>
+        <circle cx="35" cy="23" r="6.5" fill="${ratio > 0 ? '#ECE47B' : '#E3DDD2'}" stroke="${st}" stroke-width="1.5"/>
+        <path d="M14 25 L42 25 L38 47 C37 49, 19 49, 18 47 Z" fill="${ratio > 0 ? '#FAF5EC' : '#EFEAE0'}" stroke="${st}" stroke-width="2" stroke-linejoin="round"/>
+        <rect x="20" y="32" width="16" height="8" rx="2" fill="${ratio > 0 ? '#D9CE4E' : '#D5CEC0'}" stroke="${st}" stroke-width="1.2"/>
       </svg>`;
     }
     if (iconId === 'sweet') {
