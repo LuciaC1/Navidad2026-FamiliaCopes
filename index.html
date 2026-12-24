@@ -387,6 +387,15 @@
         <button type="button" class="modal-close" data-close-modal="modalSettings" aria-label="Cerrar">✕</button>
       </div>
 
+      <div class="form-group" id="adminRenameSection" hidden>
+        <label class="form-label" for="editEventNameInput">👑 Cambiar nombre de la fiesta (solo admin)</label>
+        <form id="formRenameEvent" style="display:flex; gap:8px; flex-wrap:wrap;">
+          <input type="text" id="editEventNameInput" class="input-text" style="flex:1; min-width:170px;" required maxlength="45" />
+          <button type="submit" class="btn btn-primary">Guardar</button>
+        </form>
+        <hr style="border:none; border-top:1px solid var(--paper-border); margin:16px 0 0;" />
+      </div>
+
       <div class="form-group">
         <label class="form-label">Cambiar tema y vestimenta de las mascotas</label>
         <div class="theme-switcher-row" id="settingsThemeRow" style="justify-content:flex-start;"></div>
@@ -394,7 +403,7 @@
 
       <hr style="border:none; border-top:1px solid var(--paper-border); margin:16px 0;" />
 
-      <div class="form-group">
+      <div class="form-group" id="leaveEventSection">
         <label class="form-label">Salir de la fiesta</label>
         <p class="helper-note" style="margin-bottom:8px;">Te saca a vos de esta fiesta y la quita de tu lista, sin borrarla para el resto de la familia.</p>
         <button type="button" class="btn btn-outline" id="btnLeaveCurrentEvent" style="width:100%;">
@@ -411,8 +420,8 @@
           <button type="button" class="btn btn-outline" id="btnConfirmClearCurrent">
             🧹 Vaciar botellas y compras de esta fiesta
           </button>
-          <button type="button" class="btn btn-danger" id="btnDeleteCurrentEvent">
-            🗑️ Eliminar esta fiesta permanentemente
+          <button type="button" class="btn btn-danger" id="btnDeleteCurrentEvent" hidden>
+            🗑️ Eliminar esta fiesta permanentemente (solo admin)
           </button>
           <button type="button" class="btn btn-outline" style="color:var(--missing-color); border-color:var(--missing-border);" id="btnConfirmClearAll">
             ⚠️ Borrar todo mi historial de este dispositivo
@@ -521,10 +530,10 @@
 
   <!-- Supabase JS v2 (solo se usa si cargás tus claves en js/supabase-config.js) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
-  <script src="js/supabase-config.js?v=7" defer></script>
-  <script src="js/data.js?v=7" defer></script>
-  <script src="js/art.js?v=7" defer></script>
-  <script src="js/storage.js?v=7" defer></script>
-  <script src="js/app.js?v=7" defer></script>
+  <script src="js/supabase-config.js?v=8" defer></script>
+  <script src="js/data.js?v=8" defer></script>
+  <script src="js/art.js?v=8" defer></script>
+  <script src="js/storage.js?v=8" defer></script>
+  <script src="js/app.js?v=8" defer></script>
 </body>
 </html>

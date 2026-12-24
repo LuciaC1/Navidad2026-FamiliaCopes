@@ -235,8 +235,27 @@
       (remoteEv) => {
         const idx = state.events.findIndex((e) => e.code === remoteEv.code);
         const prevMembers = idx >= 0 ? (state.events[idx].members || []) : [];
+        const myId = state.currentUser ? state.currentUser.id : null;
+
+        // Si el usuario estaba en la lista previa y fue sacado por el admin
+        const wasMember = myId && prevMembers.some((pm) => pm.id === myId);
+        const stillMember = myId && (remoteEv.members || []).some((rm) => rm.id === myId);
+        if (wasMember && !stillMember) {
+          STORAGE.unsubscribeEventCloud();
+          state.events = state.events.filter((e) => e.code !== remoteEv.code);
+          state.activeCode = state.events[0] ? state.events[0].code : null;
+          STORAGE.saveStateLocal(state);
+          if (ui.view === 'event' && state.activeCode !== remoteEv.code) {
+            closeModal('modalMembers');
+            closeModal('modalSettings');
+            openHomeView();
+            showToast(`🚪 El administrador te sacó de "${remoteEv.name}"`);
+          }
+          return;
+        }
+
         const newJoiners = (remoteEv.members || []).filter(
-          (rm) => !prevMembers.some((pm) => pm.id === rm.id) && (!state.currentUser || rm.id !== state.currentUser.id)
+          (rm) => !prevMembers.some((pm) => pm.id === rm.id) && (!myId || rm.id !== myId)
         );
 
         if (idx >= 0) {
@@ -270,8 +289,17 @@
     );
   }
 
+  function isEventAdmin(ev = getActiveEvent()) {
+    if (!ev) return false;
+    if (ev.adminId === '_pending_creator') return true;
+    return Boolean(state.currentUser && ev.adminId === state.currentUser.id);
+  }
+
   function ensureUserInEvent(ev, user) {
     if (!user || !ev) return;
+    if (ev.adminId === '_pending_creator') {
+      ev.adminId = user.id;
+    }
     if (!ev.members.some((m) => m.id === user.id)) {
       ev.members.push({ ...user });
     }
@@ -405,6 +433,7 @@
       const ready = getAllRecipes(ev).filter((r) => evaluateRecipeStock(r, ev).canMake).length;
       const shopPending = (ev.shoppingList || []).filter((i) => !i.bought).length;
       const members = ev.members || [];
+      const amAdmin = isEventAdmin(ev);
       return `
         <article class="event-home-card" data-open-event="${escHtml(ev.code)}">
           <div class="event-home-top">
@@ -415,20 +444,23 @@
             <span>🍾 ${bottles} en barra</span>
             <span>🍸 ${ready} tragos salen</span>
             <span>🛒 ${shopPending} por comprar</span>
+            ${amAdmin ? `<span>👑 Admin</span>` : ''}
           </div>
           ${members.length > 0 ? `
             <div class="event-members-strip">
               ${members.map((m) => `
                 <span class="member-mini-pill">
                   ${ART.renderPet(m.petId, ev.theme, 20)}
-                  <span>${escHtml(m.name)}</span>
+                  <span>${escHtml(m.name)}${ev.adminId === m.id ? ' 👑' : ''}</span>
                 </span>
               `).join('')}
             </div>
           ` : `<div class="helper-note" style="margin:0;">🐾 Todavía no se unió nadie</div>`}
           <div class="event-home-footer">
             <span class="btn btn-primary btn-sm" style="flex:1;">Entrar a la fiesta →</span>
-            <button type="button" class="btn btn-outline btn-sm" style="color:var(--missing-color); border-color:var(--missing-border);" data-del-home-event="${escHtml(ev.code)}" title="Eliminar esta fiesta">🗑️ Eliminar</button>
+            ${amAdmin
+              ? `<button type="button" class="btn btn-outline btn-sm" style="color:var(--missing-color); border-color:var(--missing-border);" data-del-home-event="${escHtml(ev.code)}" title="Eliminar esta fiesta">🗑️ Eliminar</button>`
+              : `<button type="button" class="btn btn-outline btn-sm" data-leave-home-event="${escHtml(ev.code)}" title="Salir de esta fiesta">🚪 Salir</button>`}
           </div>
         </article>
       `;
@@ -452,19 +484,27 @@
       return;
     }
 
+    const amAdmin = isEventAdmin(ev);
     body.innerHTML = `
       ${members.map((m) => {
         const isMe = myId && myId === m.id;
+        const isTargetAdmin = ev.adminId === m.id;
         const shopItems = list.filter((it) => it.assignedTo === m.id);
         return `
           <div class="member-joined-card ${isMe ? 'is-me' : ''}">
             <div class="member-head">
               ${ART.renderPet(m.petId, ev.theme, 52)}
-              <div style="flex:1;">
-                <strong style="font-size:1.02rem; color:var(--ink-primary);">${escHtml(m.name)}</strong>
-                ${isMe ? '<span class="recipe-tag" style="margin-left:6px;">Sos vos</span>' : ''}
+              <div style="flex:1; min-width:0;">
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                  <strong style="font-size:1.02rem; color:var(--ink-primary);">${escHtml(m.name)}</strong>
+                  ${isTargetAdmin ? '<span class="recipe-tag">👑 Admin</span>' : ''}
+                  ${isMe ? '<span class="recipe-tag">Sos vos</span>' : ''}
+                </div>
                 <div class="helper-note" style="margin:2px 0 0;">Unido/a a ${escHtml(ev.name)}</div>
               </div>
+              ${amAdmin && !isMe && !isTargetAdmin
+                ? `<button type="button" class="btn btn-outline btn-sm" style="color:var(--missing-color); border-color:var(--missing-border);" data-kick-member="${escHtml(m.id)}">Sacar</button>`
+                : ''}
             </div>
             <div class="member-joined-summary">
               <div><strong>🛒 Lleva de compras:</strong> ${shopItems.length ? escHtml(shopItems.map((i) => `${i.name}${i.bought ? ' ✓' : ''}`).join(' · ')) : '<span style="color:var(--ink-muted);">Sin compras asignadas todavía</span>'}</div>
@@ -483,6 +523,30 @@
     `;
   }
 
+  async function kickMemberFromEvent(memberId) {
+    const ev = getActiveEvent();
+    if (!ev || !isEventAdmin(ev)) {
+      showToast('Solo el administrador puede sacar integrantes');
+      return;
+    }
+    const target = (ev.members || []).find((m) => m.id === memberId);
+    if (!target || target.id === ev.adminId) return;
+    if (!confirm(`¿Sacar a "${target.name}" de la fiesta "${ev.name}"?`)) return;
+
+    ev.members = ev.members.filter((m) => m.id !== memberId);
+    (ev.shoppingList || []).forEach((it) => {
+      if (it.assignedTo === memberId && !it.bought) it.assignedTo = null;
+    });
+    STORAGE.saveStateLocal(state);
+    if (STORAGE.isCloudEnabled()) {
+      await STORAGE.pushEventCloud(ev, { removedMemberId: memberId });
+    }
+    applyTheme();
+    renderMembersModal();
+    if (ui.activeTab === 'compras') renderCompras();
+    showToast(`🚪 Sacaste a ${target.name} de la fiesta`);
+  }
+
   async function leaveEventByCode(code) {
     const ev = state.events.find((x) => x.code === code);
     if (!ev) return;
@@ -491,6 +555,9 @@
     const myId = state.currentUser ? state.currentUser.id : null;
     if (myId) {
       ev.members = (ev.members || []).filter((m) => m.id !== myId);
+      if (ev.adminId === myId && ev.members.length > 0) {
+        ev.adminId = ev.members[0].id;
+      }
       // Dejar sin asignar las compras que tenía tomadas esta persona
       (ev.shoppingList || []).forEach((it) => {
         if (it.assignedTo === myId && !it.bought) it.assignedTo = null;
@@ -519,6 +586,10 @@
   async function deleteEventByCode(code) {
     const ev = state.events.find((x) => x.code === code);
     if (!ev) return;
+    if (!isEventAdmin(ev)) {
+      showToast('Solo el administrador que creó la fiesta puede eliminarla');
+      return;
+    }
     const msg = STORAGE.isCloudEnabled()
       ? `⚠️ ¿Seguro/a que querés ELIMINAR permanentemente la fiesta "${ev.name}" (${ev.code})? Se borrará también para los demás familiares.`
       : `⚠️ ¿Seguro/a que querés ELIMINAR permanentemente la fiesta "${ev.name}"?`;
@@ -1130,6 +1201,17 @@
 
   function openSettingsModal() {
     const ev = getActiveEvent();
+    if (!ev) return;
+    const amAdmin = isEventAdmin(ev);
+
+    const renameSec = document.getElementById('adminRenameSection');
+    renameSec.hidden = !amAdmin;
+    if (amAdmin) {
+      document.getElementById('editEventNameInput').value = ev.name;
+    }
+
+    document.getElementById('btnDeleteCurrentEvent').hidden = !amAdmin;
+
     document.getElementById('settingsThemeRow').innerHTML = Object.values(DATA.THEMES).map((t) => `
       <button type="button" class="theme-chip ${t.id === ev.theme ? 'active' : ''}" data-set-theme="${t.id}">
         <span>${t.emoji}</span> ${t.label}
@@ -1285,19 +1367,37 @@
       showToast(`¡Hola ${name}! 🐾`);
     });
 
-    // Crear fiesta
+    // Crear fiesta (quien la crea es el administrador)
     document.getElementById('formNewEvent').addEventListener('submit', async (e) => {
       e.preventDefault();
       const name = document.getElementById('newEventName').value.trim();
       const theme = document.getElementById('newEventTheme').value;
       const customCode = document.getElementById('newEventCode').value.trim();
       if (!name) return;
-      const newEv = STORAGE.createEmptyEvent(name, theme, customCode);
+      const adminId = state.currentUser ? state.currentUser.id : '_pending_creator';
+      const newEv = STORAGE.createEmptyEvent(name, theme, customCode, adminId);
       if (state.currentUser) newEv.members.push({ ...state.currentUser });
       state.events.unshift(newEv);
       closeModal('modalNewEvent');
       await enterEvent(newEv.code, 'barra');
-      showToast(`🎉 ¡Fiesta "${name}" creada! Código: ${newEv.code}`);
+      showToast(`🎉 ¡Fiesta "${name}" creada! Sos el admin 👑 (Código: ${newEv.code})`);
+    });
+
+    // Cambiar nombre de la fiesta (solo admin)
+    document.getElementById('formRenameEvent').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const ev = getActiveEvent();
+      if (!ev || !isEventAdmin(ev)) {
+        showToast('Solo el administrador puede cambiar el nombre');
+        return;
+      }
+      const nextName = document.getElementById('editEventNameInput').value.trim();
+      if (!nextName) return;
+      ev.name = nextName;
+      persist(true);
+      applyTheme();
+      closeModal('modalSettings');
+      showToast(`✏️ Nombre actualizado a "${nextName}"`);
     });
 
     // Unirse con código
@@ -1464,11 +1564,24 @@
     document.addEventListener('click', async (e) => {
       const t = e.target;
 
-      // Borrar fiesta desde Home
+      // Borrar o salir de fiesta desde Home
       const delHome = t.closest('[data-del-home-event]');
       if (delHome) {
         e.stopPropagation();
         await deleteEventByCode(delHome.dataset.delHomeEvent);
+        return;
+      }
+      const leaveHome = t.closest('[data-leave-home-event]');
+      if (leaveHome) {
+        e.stopPropagation();
+        await leaveEventByCode(leaveHome.dataset.leaveHomeEvent);
+        return;
+      }
+
+      // Sacar integrante (solo admin)
+      const kickBtn = t.closest('[data-kick-member]');
+      if (kickBtn) {
+        await kickMemberFromEvent(kickBtn.dataset.kickMember);
         return;
       }
 

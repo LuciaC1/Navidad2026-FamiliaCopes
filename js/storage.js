@@ -53,12 +53,13 @@
     return sbClient;
   }
 
-  function createEmptyEvent(name = 'Navidad 2026', theme = 'navidad', customCode = '') {
+  function createEmptyEvent(name = 'Navidad 2026', theme = 'navidad', customCode = '', adminId = null) {
     const code = normalizeCode(customCode) || generateCode(theme);
     return {
       code,
       name,
       theme,
+      adminId: adminId || '_pending_creator',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       // inventory compartido entre toda la fiesta: { [ingId]: bottlesNumber }
@@ -93,6 +94,9 @@
     if (!ev.plan) ev.plan = {};
     if (!Array.isArray(ev.shoppingList)) ev.shoppingList = [];
     if (!Array.isArray(ev.members)) ev.members = [];
+    if (!ev.adminId) {
+      ev.adminId = ev.members.length > 0 ? ev.members[0].id : '_pending_creator';
+    }
     return ev;
   }
 
@@ -156,6 +160,9 @@
     const merged = JSON.parse(JSON.stringify(remoteEv));
     merged.name = localEv.name || merged.name;
     merged.theme = localEv.theme || merged.theme;
+    merged.adminId = remoteEv.adminId && remoteEv.adminId !== '_pending_creator'
+      ? remoteEv.adminId
+      : (localEv.adminId || merged.adminId);
     merged.planPeople = localEv.planPeople || merged.planPeople;
     merged.plan = localEv.plan || merged.plan;
     merged.shoppingList = localEv.shoppingList || merged.shoppingList;
