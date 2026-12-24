@@ -695,16 +695,64 @@
       `).join('');
   }
 
-  function updateInventory(ingId, newVal) {
+  function recordBarActivity(ev, ingId, delta) {
+    if (!ev || !delta || Math.abs(delta) < 0.01) return;
+    if (!Array.isArray(ev.barActivity)) ev.barActivity = [];
+    const ing = getIngredientById(ingId, ev);
+    const ingName = ing ? ing.name : ingId;
+    const memberId = state.currentUser ? state.currentUser.id : '_anon';
+    const memberName = state.currentUser ? state.currentUser.name : 'Alguien';
+    const petId = state.currentUser ? state.currentUser.petId : 'terma';
+
+    // Consolidar con la entrada existente de la misma persona y misma botella para que se vea limpio (ej: "Lucía: +2 Gin")
+    const existingIdx = ev.barActivity.findIndex(
+      (a) => a.memberId === memberId && a.ingId === ingId
+    );
+    if (existingIdx >= 0) {
+      const nextDelta = Math.round((ev.barActivity[existingIdx].delta + delta) * 4) / 4;
+      if (nextDelta <= 0) {
+        ev.barActivity.splice(existingIdx, 1);
+      } else {
+        ev.barActivity[existingIdx].delta = nextDelta;
+        ev.barActivity[existingIdx].memberName = memberName;
+        ev.barActivity[existingIdx].petId = petId;
+        ev.barActivity[existingIdx].at = new Date().toISOString();
+      }
+      return;
+    }
+
+    if (delta > 0) {
+      ev.barActivity.unshift({
+        id: STORAGE.uid('act'),
+        memberId,
+        memberName,
+        petId,
+        ingId,
+        ingName,
+        delta: Math.round(delta * 4) / 4,
+        at: new Date().toISOString()
+      });
+    }
+  }
+
+  function updateInventory(ingId, newVal, trackActivity = true) {
     const ev = getActiveEvent();
     if (!ev) return;
     if (!ev.inventory) ev.inventory = {};
+    const prev = Math.round((Number(ev.inventory[ingId]) || 0) * 4) / 4;
     const clean = Math.max(0, Math.round(newVal * 4) / 4);
+    const delta = Math.round((clean - prev) * 4) / 4;
+
     if (clean <= 0) {
       delete ev.inventory[ingId];
     } else {
       ev.inventory[ingId] = clean;
     }
+
+    if (trackActivity && delta !== 0) {
+      recordBarActivity(ev, ingId, delta);
+    }
+
     persist(true);
     renderBarra();
     updateNavBadges();
@@ -952,6 +1000,7 @@
     if (!ev) return;
     populateShopIngredientSelect();
     const list = ev.shoppingList || [];
+    const barAdded = (ev.barActivity || []).filter((a) => a.delta > 0);
     const members = ev.members || [];
     const myId = state.currentUser ? state.currentUser.id : null;
 
@@ -961,12 +1010,52 @@
     document.getElementById('shopCountAll').textContent = list.length;
     document.getElementById('shopCountMine').textContent = mineCount;
     document.getElementById('shopCountUnassigned').textContent = unassignedCount;
+    const barAddedEl = document.getElementById('shopCountBarAdded');
+    if (barAddedEl) barAddedEl.textContent = barAdded.length;
 
     document.querySelectorAll('#shopFilterPills [data-shopfilter]').forEach((b) => {
       b.classList.toggle('active', b.dataset.shopfilter === ui.shopFilter);
     });
 
     const box = document.getElementById('shoppingContainer');
+
+    if (ui.shopFilter === 'bar_added') {
+      if (barAdded.length === 0) {
+        box.innerHTML = `<div class="empty-state">
+          Todavía nadie sumó botellas desde casa en <strong>Qué tenemos</strong>.<br/>
+          Cuando alguien sume <code>+1</code> o una fracción en <strong>Qué tenemos</strong>, acá aparece quién puso cada cosa 🍾.
+        </div>`;
+        return;
+      }
+      box.innerHTML = `
+        <p class="section-lead" style="margin:0 0 12px;">
+          Cosas que cada integrante ya puso en <strong>Qué tenemos</strong> (desde sus casas o al comprar):
+        </p>
+        ${barAdded.map((act) => {
+          const m = members.find((x) => x.id === act.memberId);
+          const name = m ? m.name : act.memberName;
+          const petId = m ? m.petId : (act.petId || 'terma');
+          const ing = getIngredientById(act.ingId, ev);
+          const unitLbl = ing && ing.unit === 'ml' ? (act.delta === 1 ? 'botella' : 'botellas') : 'u.';
+          const totalNow = getTotalBottles(act.ingId, ev);
+          return `
+            <div class="shopping-item">
+              ${ART.renderPet(petId, ev.theme, 38)}
+              <div class="shop-info">
+                <div class="shop-title">
+                  <strong>${escHtml(name)}</strong> sumó ${escHtml(formatFraction(act.delta))} ${unitLbl} de <strong>${escHtml(act.ingName)}</strong>
+                </div>
+                <div class="shop-sub">
+                  Stock actual en Qué tenemos: ${escHtml(formatFraction(totalNow))} ${unitLbl}
+                </div>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" style="color:var(--missing-color);" data-del-bar-act="${escHtml(act.id)}" title="Quitar del registro">✕</button>
+            </div>
+          `;
+        }).join('')}
+      `;
+      return;
+    }
 
     if (ui.shopFilter === 'by_member') {
       box.innerHTML = `
@@ -985,6 +1074,7 @@
               ${members.map((m) => {
                 const items = list.filter((i) => i.assignedTo === m.id);
                 const addedItems = list.filter((i) => i.addedById === m.id || (!i.addedById && i.addedByName && i.addedByName.toLowerCase() === m.name.toLowerCase()));
+                const myBarActs = barAdded.filter((a) => a.memberId === m.id);
                 const isMe = myId && myId === m.id;
                 return `
                   <div class="member-card ${isMe ? 'is-me' : ''}">
@@ -992,12 +1082,17 @@
                       ${ART.renderPet(m.petId, ev.theme, 58)}
                       <div style="flex:1; min-width:0;">
                         <strong style="color:var(--ink-primary);">${escHtml(m.name)} ${isMe ? '<span class="recipe-tag">Sos vos</span>' : ''}</strong>
-                        <div class="helper-note">${items.length === 0 ? 'Nada asignado todavía' : `${items.filter((x) => x.bought).length}/${items.length} comprados`}</div>
+                        <div class="helper-note">${items.length === 0 ? 'Nada por comprar asignado' : `${items.filter((x) => x.bought).length}/${items.length} comprados`}</div>
                       </div>
                       <button type="button" class="btn btn-outline btn-sm" data-copy-member="${escHtml(m.id)}" title="Copiar su lista">📋</button>
                     </div>
+                    ${myBarActs.length > 0
+                      ? `<div class="helper-note" style="background:var(--ok-bg); color:var(--ok-color); padding:7px 9px; border-radius:9px; font-weight:600;">
+                          🍾 <strong>Puso en Qué tenemos:</strong> ${escHtml(myBarActs.map((a) => `${a.ingName} (${formatFraction(a.delta)})`).join(', '))}
+                        </div>`
+                      : ''}
                     ${items.length === 0
-                      ? `<div class="helper-note">Asignale algo desde la pestaña <strong>Todos</strong>.</div>`
+                      ? `<div class="helper-note">Sin cosas por comprar asignadas todavía.</div>`
                       : `<ul class="ing-checklist">
                           ${items.map((it) => `
                             <li class="${it.bought ? 'ing-have' : ''}">
@@ -1010,7 +1105,7 @@
                         </ul>`}
                     ${addedItems.length > 0
                       ? `<div class="helper-note" style="margin-top:4px; padding-top:6px; border-top:1px dashed var(--paper-border);">
-                          📝 <strong>Agregó a la lista:</strong> ${escHtml(addedItems.map((a) => a.name).join(', '))}
+                          📝 <strong>Pidió en lista de compras:</strong> ${escHtml(addedItems.map((a) => a.name).join(', '))}
                         </div>`
                       : ''}
                   </div>
@@ -1568,6 +1663,7 @@
       const ev = getActiveEvent();
       if (!confirm(`⚠️ ¿Seguro/a que querés vaciar permanentemente las botellas y compras de "${ev.name}"?`)) return;
       ev.inventory = {};
+      ev.barActivity = [];
       ev.plan = {};
       ev.shoppingList = [];
       persist(true);
@@ -1734,7 +1830,7 @@
             const cur = getTotalBottles(req.id);
             if (cur > 0) {
               const used = (req.amount * factor) / ing.bottleSize;
-              updateInventory(req.id, Math.max(0, cur - used));
+              updateInventory(req.id, Math.max(0, cur - used), false);
             }
           });
           closeModal('modalDrinkDetail');
@@ -1761,6 +1857,15 @@
         }
         return;
       }
+      const delBarAct = t.closest('[data-del-bar-act]');
+      if (delBarAct) {
+        const ev = getActiveEvent();
+        ev.barActivity = (ev.barActivity || []).filter((a) => a.id !== delBarAct.dataset.delBarAct);
+        persist(true);
+        renderCompras();
+        return;
+      }
+
       const delShop = t.closest('[data-shop-del]');
       if (delShop) {
         const ev = getActiveEvent();
@@ -1906,11 +2011,13 @@
               const next = Math.round(((Number(ev.inventory[targetIngId]) || 0) + packs) * 4) / 4;
               ev.inventory[targetIngId] = next;
               item.addedToBar = packs;
+              recordBarActivity(ev, targetIngId, packs);
               showToast(`✅ ¡Comprado! Sumamos +${formatFraction(packs)} ${item.name} a Qué tenemos`);
             } else if (!nowBought && item.addedToBar > 0) {
               const next = Math.max(0, Math.round(((Number(ev.inventory[targetIngId]) || 0) - item.addedToBar) * 4) / 4);
               if (next <= 0) delete ev.inventory[targetIngId];
               else ev.inventory[targetIngId] = next;
+              recordBarActivity(ev, targetIngId, -item.addedToBar);
               item.addedToBar = 0;
               showToast(`↩️ Desmarcado y descontado de Qué tenemos`);
             }

@@ -64,6 +64,7 @@
       updatedAt: new Date().toISOString(),
       // inventory compartido entre toda la fiesta: { [ingId]: bottlesNumber }
       inventory: {},
+      barActivity: [], // [{ id, memberId, memberName, petId, ingId, ingName, delta, at }]
       customIngredients: [],
       customRecipes: [],
       plan: {},
@@ -90,6 +91,7 @@
       delete ev.contributions;
     }
     if (!Array.isArray(ev.customIngredients)) ev.customIngredients = [];
+    if (!Array.isArray(ev.barActivity)) ev.barActivity = [];
     if (!Array.isArray(ev.customRecipes)) ev.customRecipes = [];
     if (!ev.plan) ev.plan = {};
     if (!Array.isArray(ev.shoppingList)) ev.shoppingList = [];
@@ -167,6 +169,7 @@
     merged.plan = localEv.plan || merged.plan;
     merged.shoppingList = localEv.shoppingList || merged.shoppingList;
     merged.inventory = { ...(localEv.inventory || {}) };
+    merged.barActivity = Array.isArray(localEv.barActivity) ? localEv.barActivity : (remoteEv.barActivity || []);
     delete merged.contributions;
 
     // Unir miembros por ID sin borrar a los que se sumaron desde otros celulares
