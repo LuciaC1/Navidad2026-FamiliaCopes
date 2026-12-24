@@ -61,9 +61,8 @@
       theme,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-      // contributions: { [memberId]: { [ingId]: bottlesNumber } }
-      // El total de la barra es la suma de todos los integrantes (más '_general' si alguien cargó sin perfil)
-      contributions: {},
+      // inventory compartido entre toda la fiesta: { [ingId]: bottlesNumber }
+      inventory: {},
       customIngredients: [],
       customRecipes: [],
       plan: {},
@@ -74,13 +73,20 @@
   }
 
   function migrateLegacyEvent(ev) {
-    // Asegura compatibilidad si había datos del formato v1
     if (!ev.code) ev.code = generateCode(ev.theme || 'navidad');
-    if (!ev.contributions) {
-      ev.contributions = {};
-      if (ev.inventory && Object.keys(ev.inventory).length > 0) {
-        ev.contributions._general = { ...ev.inventory };
-      }
+    if (!ev.inventory) ev.inventory = {};
+    // Si venía del formato anterior con aportes separados por integrante, sumarlos al inventario compartido
+    if (ev.contributions && typeof ev.contributions === 'object') {
+      Object.values(ev.contributions).forEach((bag) => {
+        if (!bag || typeof bag !== 'object') return;
+        Object.entries(bag).forEach(([ingId, qty]) => {
+          const n = Number(qty) || 0;
+          if (n > 0) {
+            ev.inventory[ingId] = Math.round(((Number(ev.inventory[ingId]) || 0) + n) * 4) / 4;
+          }
+        });
+      });
+      delete ev.contributions;
     }
     if (!Array.isArray(ev.customIngredients)) ev.customIngredients = [];
     if (!Array.isArray(ev.customRecipes)) ev.customRecipes = [];
@@ -144,8 +150,8 @@
     localStorage.removeItem('manada_tragos_v1');
   }
 
-  /* ---------- MERGE SEGURO EN LA NUBE (PARA QUE NO SE PISEN FAMILIARES) ---------- */
-  function mergeEvents(remoteEv, localEv, localMemberId) {
+  /* ---------- MERGE SEGURO EN LA NUBE (BARRA COMPARTIDA + MIEMBROS SIN PISAR) ---------- */
+  function mergeEvents(remoteEv, localEv) {
     if (!remoteEv) return localEv;
     const merged = JSON.parse(JSON.stringify(remoteEv));
     merged.name = localEv.name || merged.name;
@@ -153,6 +159,8 @@
     merged.planPeople = localEv.planPeople || merged.planPeople;
     merged.plan = localEv.plan || merged.plan;
     merged.shoppingList = localEv.shoppingList || merged.shoppingList;
+    merged.inventory = { ...(localEv.inventory || {}) };
+    delete merged.contributions;
 
     // Unir miembros por ID sin borrar a los que se sumaron desde otros celulares
     const memberMap = new Map();
@@ -171,25 +179,14 @@
     (localEv.customIngredients || []).forEach((i) => ingMap.set(i.id, i));
     merged.customIngredients = Array.from(ingMap.values());
 
-    // Contributions: preservar los aportes de todos y actualizar los del usuario actual
-    merged.contributions = { ...(remoteEv.contributions || {}) };
-    if (localMemberId && localEv.contributions && localEv.contributions[localMemberId]) {
-      merged.contributions[localMemberId] = { ...localEv.contributions[localMemberId] };
-    } else if (localEv.contributions) {
-      Object.entries(localEv.contributions).forEach(([k, v]) => {
-        merged.contributions[k] = { ...v };
-      });
-    }
-
     merged.updatedAt = new Date().toISOString();
     return merged;
   }
 
-  async function pushEventCloud(ev, localMemberId = null) {
+  async function pushEventCloud(ev) {
     const sb = getSupabase();
     if (!sb) return { ok: false, offline: true };
     try {
-      // Leer último estado remoto breve para hacer merge de aportes de otros
       const { data: existing } = await sb
         .from('fiestas')
         .select('data')
@@ -197,7 +194,7 @@
         .maybeSingle();
 
       const payload = existing && existing.data
-        ? mergeEvents(migrateLegacyEvent(existing.data), ev, localMemberId)
+        ? mergeEvents(migrateLegacyEvent(existing.data), ev)
         : ev;
 
       const { error } = await sb

@@ -67,41 +67,10 @@
     return getAllRecipes(ev).find((r) => r.id === id);
   }
 
-  /* Suma total de botellas de un ingrediente aportadas por TODOS los integrantes */
+  /* Stock compartido de un ingrediente en la fiesta */
   function getTotalBottles(ingId, ev = getActiveEvent()) {
-    let sum = 0;
-    Object.values(ev.contributions || {}).forEach((bag) => {
-      if (bag && bag[ingId] > 0) sum += Number(bag[ingId]);
-    });
-    return Math.round(sum * 4) / 4;
-  }
-
-  /* Mi propio aporte de un ingrediente */
-  function getMyBottles(ingId, ev = getActiveEvent()) {
-    const key = getMyContribKey();
-    const bag = (ev.contributions && ev.contributions[key]) || {};
-    return Math.round((Number(bag[ingId]) || 0) * 4) / 4;
-  }
-
-  /* Detalle de quién aporta cuánto para un ingrediente */
-  function getBottleContributors(ingId, ev = getActiveEvent()) {
-    const list = [];
-    Object.entries(ev.contributions || {}).forEach(([k, bag]) => {
-      const qty = Number(bag && bag[ingId]) || 0;
-      if (qty <= 0) return;
-      if (k === '_general') {
-        list.push({ id: k, name: 'En casa', qty, isMine: getMyContribKey() === '_general' });
-      } else {
-        const m = (ev.members || []).find((x) => x.id === k);
-        list.push({
-          id: k,
-          name: m ? m.name : 'Familiar',
-          qty,
-          isMine: state.currentUser && state.currentUser.id === k
-        });
-      }
-    });
-    return list;
+    if (!ev || !ev.inventory) return 0;
+    return Math.round((Number(ev.inventory[ingId]) || 0) * 4) / 4;
   }
 
   function getAvailableAmount(ingId, ev = getActiveEvent()) {
@@ -122,7 +91,7 @@
     if (syncCloud && STORAGE.isCloudEnabled() && ev) {
       clearTimeout(syncTimer);
       syncTimer = setTimeout(async () => {
-        const res = await STORAGE.pushEventCloud(ev, getMyContribKey());
+        const res = await STORAGE.pushEventCloud(ev);
         if (res.ok && res.data) {
           const idx = state.events.findIndex((e) => e.code === res.data.code);
           if (idx >= 0) {
@@ -130,7 +99,7 @@
             STORAGE.saveStateLocal(state);
           }
         }
-      }, 280);
+      }, 250);
     }
   }
 
@@ -302,17 +271,9 @@
   }
 
   function ensureUserInEvent(ev, user) {
-    if (!user) return;
+    if (!user || !ev) return;
     if (!ev.members.some((m) => m.id === user.id)) {
       ev.members.push({ ...user });
-    }
-    // Si había aportes cargados en _general antes de ponerse nombre, moverlos a su nombre
-    if (ev.contributions && ev.contributions._general) {
-      ev.contributions[user.id] = {
-        ...(ev.contributions[user.id] || {}),
-        ...ev.contributions._general
-      };
-      delete ev.contributions._general;
     }
   }
 
@@ -494,13 +455,6 @@
     body.innerHTML = `
       ${members.map((m) => {
         const isMe = myId && myId === m.id;
-        const bag = (ev.contributions && ev.contributions[m.id]) || {};
-        const bottles = Object.entries(bag)
-          .filter(([, q]) => q > 0)
-          .map(([ingId, q]) => {
-            const ing = getIngredientById(ingId, ev);
-            return `${ing ? ing.name : ingId} (${formatFraction(q)})`;
-          });
         const shopItems = list.filter((it) => it.assignedTo === m.id);
         return `
           <div class="member-joined-card ${isMe ? 'is-me' : ''}">
@@ -513,8 +467,7 @@
               </div>
             </div>
             <div class="member-joined-summary">
-              <div><strong>🍾 Aporta en barra:</strong> ${bottles.length ? escHtml(bottles.join(' · ')) : '<span style="color:var(--ink-muted);">Todavía no cargó botellas</span>'}</div>
-              <div><strong>🛒 Lleva de compras:</strong> ${shopItems.length ? escHtml(shopItems.map((i) => `${i.name}${i.bought ? ' ✓' : ''}`).join(' · ')) : '<span style="color:var(--ink-muted);">Sin compras asignadas</span>'}</div>
+              <div><strong>🛒 Lleva de compras:</strong> ${shopItems.length ? escHtml(shopItems.map((i) => `${i.name}${i.bought ? ' ✓' : ''}`).join(' · ')) : '<span style="color:var(--ink-muted);">Sin compras asignadas todavía</span>'}</div>
             </div>
           </div>
         `;
@@ -574,52 +527,37 @@
     const groups = { alcohol: [], mixer: [], extra: [] };
     filtered.forEach((ing) => (groups[ing.category] || groups.extra).push(ing));
 
-    const myName = state.currentUser ? state.currentUser.name : 'Tu aporte';
-
     container.innerHTML = Object.entries(groups)
       .filter(([, list]) => list.length > 0)
       .map(([cat, list]) => `
         <div class="section-divider"><span>[ ${catLabels[cat]} ]</span></div>
         <div class="inventory-grid">
           ${list.map((ing) => {
-            const totalQty = getTotalBottles(ing.id, ev);
-            const myQty = getMyBottles(ing.id, ev);
-            const myWhole = Math.floor(myQty + 0.001);
-            const myFrac = Math.round((myQty - myWhole) * 4) / 4;
-            const contribs = getBottleContributors(ing.id, ev);
+            const qty = getTotalBottles(ing.id, ev);
+            const whole = Math.floor(qty + 0.001);
+            const frac = Math.round((qty - whole) * 4) / 4;
             const unitShort = ing.unit === 'ml' ? 'bot.' : 'u.';
-            const totalReadout = totalQty <= 0
+            const readout = qty <= 0
               ? 'Todavía no hay (0)'
-              : `Total en fiesta: ${formatFraction(totalQty)} ${unitShort} · ${formatIngredientAmount(totalQty * ing.bottleSize, ing.unit)}`;
+              : `${formatFraction(qty)} ${unitShort} · ${formatIngredientAmount(qty * ing.bottleSize, ing.unit)}`;
 
             return `
-              <div class="bottle-card ${totalQty > 0 ? 'has-stock' : ''}">
+              <div class="bottle-card ${qty > 0 ? 'has-stock' : ''}">
                 <div class="bottle-top">
-                  <div class="bottle-art">${ART.renderBottleArt(ing.icon, Math.min(1, totalQty), 48)}</div>
+                  <div class="bottle-art">${ART.renderBottleArt(ing.icon, Math.min(1, qty), 48)}</div>
                   <div class="bottle-info">
                     <h4 class="bottle-name">${escHtml(ing.name)}</h4>
                     <div class="bottle-meta">1 = ${escHtml(ing.packLabel)}</div>
-                    <div class="bottle-stock-readout">${escHtml(totalReadout)}</div>
+                    <div class="bottle-stock-readout">${escHtml(readout)}</div>
                   </div>
                 </div>
 
-                ${contribs.length > 0 ? `
-                  <div class="contrib-strip">
-                    ${contribs.map((c) => `
-                      <span class="contrib-chip ${c.isMine ? 'is-mine' : ''}">
-                        ${escHtml(c.name)}: ${formatFraction(c.qty)}
-                      </span>
-                    `).join('')}
-                  </div>
-                ` : ''}
-
                 <div class="bottle-controls">
-                  <div class="my-contrib-label">Aporte de ${escHtml(myName)}:</div>
                   <div class="whole-stepper-row">
-                    <button type="button" class="stepper-btn whole-btn" data-inv-whole="${escHtml(ing.id)}" data-delta="-1" ${myQty <= 0 ? 'disabled' : ''}>−1</button>
+                    <button type="button" class="stepper-btn whole-btn" data-inv-whole="${escHtml(ing.id)}" data-delta="-1" ${qty <= 0 ? 'disabled' : ''}>−1</button>
                     <div class="whole-count-box">
-                      <span class="whole-count-num">${formatFraction(myQty)}</span>
-                      <span class="whole-count-sub">${ing.unit === 'ml' ? (myQty === 1 ? 'botella' : 'botellas') : 'unidades'}</span>
+                      <span class="whole-count-num">${formatFraction(qty)}</span>
+                      <span class="whole-count-sub">${ing.unit === 'ml' ? (qty === 1 ? 'botella' : 'botellas') : 'unidades'}</span>
                     </div>
                     <button type="button" class="stepper-btn whole-btn whole-plus" data-inv-whole="${escHtml(ing.id)}" data-delta="1">＋1</button>
                   </div>
@@ -627,10 +565,10 @@
                     <span class="frac-label">¿Empezada?</span>
                     <div class="fraction-presets">
                       ${[0.25, 0.5, 0.75].map((f) => {
-                        const isOn = Math.abs(myFrac - f) < 0.01;
+                        const isOn = Math.abs(frac - f) < 0.01;
                         return `<button type="button" class="frac-btn ${isOn ? 'active' : ''}" data-inv-frac="${escHtml(ing.id)}" data-frac="${f}">+${formatFraction(f)}</button>`;
                       }).join('')}
-                      ${myQty > 0 ? `<button type="button" class="frac-btn frac-clear" data-inv-set="${escHtml(ing.id)}" data-val="0" title="Poner mi aporte en 0">0</button>` : ''}
+                      ${qty > 0 ? `<button type="button" class="frac-btn frac-clear" data-inv-set="${escHtml(ing.id)}" data-val="0" title="Vaciar a 0">0</button>` : ''}
                     </div>
                   </div>
                 </div>
@@ -641,16 +579,15 @@
       `).join('');
   }
 
-  function updateMyInventory(ingId, newVal) {
+  function updateInventory(ingId, newVal) {
     const ev = getActiveEvent();
-    const key = getMyContribKey();
-    if (!ev.contributions) ev.contributions = {};
-    if (!ev.contributions[key]) ev.contributions[key] = {};
+    if (!ev) return;
+    if (!ev.inventory) ev.inventory = {};
     const clean = Math.max(0, Math.round(newVal * 4) / 4);
     if (clean <= 0) {
-      delete ev.contributions[key][ingId];
+      delete ev.inventory[ingId];
     } else {
-      ev.contributions[key][ingId] = clean;
+      ev.inventory[ingId] = clean;
     }
     persist(true);
     renderBarra();
@@ -832,12 +769,14 @@
   /* ========================================================================
      PESTAÑA 3: COMPRAS (LISTA SIMPLE + MI LISTA + POR INTEGRANTE + CALCULADOR)
      ======================================================================== */
-  function addItemToShoppingList({ ingId = null, name, qtyText, assignedTo = null }) {
+  function addItemToShoppingList({ ingId = null, name, qtyText, packs = 1, assignedTo = null }) {
     const ev = getActiveEvent();
+    const numPacks = Math.max(0.25, Number(packs) || 1);
     const existing = ev.shoppingList.find((it) =>
-      (ingId && it.ingId === ingId) || (!ingId && it.name.toLowerCase() === name.toLowerCase())
+      !it.bought && ((ingId && it.ingId === ingId) || (!ingId && it.name.toLowerCase() === name.toLowerCase()))
     );
     if (existing) {
+      existing.packs = numPacks;
       existing.qtyText = qtyText;
       if (assignedTo && !existing.assignedTo) existing.assignedTo = assignedTo;
       return false;
@@ -846,15 +785,48 @@
       id: STORAGE.uid('shop'),
       ingId,
       name,
+      packs: numPacks,
       qtyText,
       assignedTo,
-      bought: false
+      bought: false,
+      addedToBar: 0
     });
     return true;
   }
 
+  function populateShopIngredientSelect() {
+    const sel = document.getElementById('newShopIngSelect');
+    if (!sel) return;
+    const prev = sel.value;
+    const allIngs = getAllIngredients();
+    const groups = {
+      alcohol: { label: '🍾 Alcoholes', items: [] },
+      mixer: { label: '🥤 Gaseosas y Jugos', items: [] },
+      extra: { label: '🍋 Hielo, Frutas y Extras', items: [] }
+    };
+    allIngs.forEach((ing) => (groups[ing.category] || groups.extra).items.push(ing));
+
+    sel.innerHTML = [
+      `<option value="" disabled ${!prev ? 'selected' : ''}>Elegí botella o ingrediente...</option>`,
+      ...Object.values(groups).map((g) => `
+        <optgroup label="${g.label}">
+          ${g.items.map((i) => `<option value="${escHtml(i.id)}">${escHtml(i.name)} (${escHtml(i.packLabel)})</option>`).join('')}
+        </optgroup>
+      `),
+      `<optgroup label="Otros">
+        <option value="__custom__">✏️ Otro ítem (vasos, carbón, snacks...)</option>
+      </optgroup>`
+    ].join('');
+
+    if (prev && Array.from(sel.options).some((o) => o.value === prev)) {
+      sel.value = prev;
+    }
+  }
+
   function renderCompras() {
     const ev = getActiveEvent();
+    if (!ev) return;
+    populateShopIngredientSelect();
     const list = ev.shoppingList || [];
     const members = ev.members || [];
     const myId = state.currentUser ? state.currentUser.id : null;
@@ -1219,9 +1191,9 @@
 
     document.getElementById('btnQuickBasics').addEventListener('click', () => {
       ['hielo', 'azucar', 'limon', 'soda'].forEach((id) => {
-        if (getMyBottles(id) < 1) updateMyInventory(id, 1);
+        if (getTotalBottles(id) < 1) updateInventory(id, 1);
       });
-      showToast('🧊 Sumamos hielo, azúcar, limones y soda a tu aporte');
+      showToast('🧊 Sumamos hielo, azúcar, limones y soda a Qué tenemos');
     });
 
     document.getElementById('barSearchInput').addEventListener('input', (e) => {
@@ -1321,19 +1293,48 @@
       }
     });
 
-    // Agregar ítem rápido a Compras
+    // Selector de ingredientes en Compras (mostrar input libre solo si elige "Otro ítem")
+    document.getElementById('newShopIngSelect').addEventListener('change', (e) => {
+      const customInp = document.getElementById('newShopCustomName');
+      const isCustom = e.target.value === '__custom__';
+      customInp.hidden = !isCustom;
+      customInp.required = isCustom;
+      if (isCustom) customInp.focus();
+    });
+
+    // Agregar ítem a Compras usando las mismas opciones de "Qué tenemos" (o libre)
     document.getElementById('formAddShopItem').addEventListener('submit', (e) => {
       e.preventDefault();
-      const name = document.getElementById('newShopName').value.trim();
-      const qtyText = document.getElementById('newShopQty').value.trim() || '1 unidad';
-      if (!name) return;
-      addItemToShoppingList({ name, qtyText });
-      document.getElementById('newShopName').value = '';
-      document.getElementById('newShopQty').value = '';
+      const selVal = document.getElementById('newShopIngSelect').value;
+      const packs = Math.max(1, parseInt(document.getElementById('newShopPacks').value, 10) || 1);
+      if (!selVal) return;
+
+      let ingId = null;
+      let name = '';
+      let qtyText = '';
+
+      if (selVal === '__custom__') {
+        name = document.getElementById('newShopCustomName').value.trim();
+        if (!name) return;
+        qtyText = `${packs} unidad${packs === 1 ? '' : 'es'}`;
+      } else {
+        const ing = getIngredientById(selVal);
+        if (!ing) return;
+        ingId = ing.id;
+        name = ing.name;
+        qtyText = `${packs} × ${ing.packLabel}`;
+      }
+
+      addItemToShoppingList({ ingId, name, qtyText, packs });
+      document.getElementById('newShopIngSelect').value = '';
+      document.getElementById('newShopCustomName').value = '';
+      document.getElementById('newShopCustomName').hidden = true;
+      document.getElementById('newShopCustomName').required = false;
+      document.getElementById('newShopPacks').value = '1';
       persist(true);
       renderCompras();
       updateNavBadges();
-      showToast(`🛒 Agregado: ${name}`);
+      showToast(`🛒 Agregado: ${name} (${packs})`);
     });
 
     // Agregar trago custom
@@ -1382,7 +1383,7 @@
         : `${bottleSize} ${unit}`;
       const newIng = { id: STORAGE.uid('ing'), name, category, unit, bottleSize, packLabel, icon: ui.selectedBottleArt, isCustom: true };
       getActiveEvent().customIngredients.push(newIng);
-      updateMyInventory(newIng.id, 1);
+      updateInventory(newIng.id, 1);
       closeModal('modalAddBottle');
       showToast(`🍾 Agregamos "${name}" a Qué tenemos`);
     });
@@ -1398,7 +1399,7 @@
     document.getElementById('btnConfirmClearCurrent').addEventListener('click', () => {
       const ev = getActiveEvent();
       if (!confirm(`⚠️ ¿Seguro/a que querés vaciar permanentemente las botellas y compras de "${ev.name}"?`)) return;
-      ev.contributions = {};
+      ev.inventory = {};
       ev.plan = {};
       ev.shoppingList = [];
       persist(true);
@@ -1455,28 +1456,28 @@
         return;
       }
 
-      // Controles de Mi Barra (+1 / -1 + restos ¼ ½ ¾)
+      // Controles de Qué tenemos (barra compartida: +1 / -1 + restos ¼ ½ ¾)
       const invWhole = t.closest('[data-inv-whole]');
       if (invWhole) {
         const id = invWhole.dataset.invWhole;
         const delta = parseInt(invWhole.dataset.delta, 10);
-        const cur = getMyBottles(id);
-        updateMyInventory(id, delta < 0 && cur > 0 && cur < 1 ? 0 : Math.max(0, cur + delta));
+        const cur = getTotalBottles(id);
+        updateInventory(id, delta < 0 && cur > 0 && cur < 1 ? 0 : Math.max(0, cur + delta));
         return;
       }
       const invFrac = t.closest('[data-inv-frac]');
       if (invFrac) {
         const id = invFrac.dataset.invFrac;
         const chosen = parseFloat(invFrac.dataset.frac);
-        const cur = getMyBottles(id);
+        const cur = getTotalBottles(id);
         const whole = Math.floor(cur + 0.001);
         const curFrac = Math.round((cur - whole) * 4) / 4;
-        updateMyInventory(id, whole + (Math.abs(curFrac - chosen) < 0.01 ? 0 : chosen));
+        updateInventory(id, whole + (Math.abs(curFrac - chosen) < 0.01 ? 0 : chosen));
         return;
       }
       const invSet = t.closest('[data-inv-set]');
       if (invSet) {
-        updateMyInventory(invSet.dataset.invSet, parseFloat(invSet.dataset.val));
+        updateInventory(invSet.dataset.invSet, parseFloat(invSet.dataset.val));
         return;
       }
 
@@ -1497,7 +1498,7 @@
         const evR = evaluateRecipeStock(r);
         let added = 0;
         evR.missingRequired.forEach((m) => {
-          if (m.ing && addItemToShoppingList({ ingId: m.ing.id, name: m.ing.name, qtyText: `1 × ${m.ing.packLabel}` })) added++;
+          if (m.ing && addItemToShoppingList({ ingId: m.ing.id, name: m.ing.name, qtyText: `1 × ${m.ing.packLabel}`, packs: 1 })) added++;
         });
         persist(true);
         updateNavBadges();
@@ -1544,15 +1545,15 @@
           recipe.ingredients.forEach((req) => {
             const ing = getIngredientById(req.id);
             if (!ing) return;
-            const cur = getMyBottles(req.id);
+            const cur = getTotalBottles(req.id);
             if (cur > 0) {
               const used = (req.amount * factor) / ing.bottleSize;
-              updateMyInventory(req.id, Math.max(0, cur - used));
+              updateInventory(req.id, Math.max(0, cur - used));
             }
           });
           closeModal('modalDrinkDetail');
           renderTragos();
-          showToast('🥂 ¡Salud! Descontamos lo usado de tu barra.');
+          showToast('🥂 ¡Salud! Descontamos lo usado de Qué tenemos.');
         }
         return;
       }
@@ -1639,7 +1640,12 @@
         const toBuy = calculatePlanNeeds().filter((n) => n.packsToBuy > 0);
         let added = 0;
         toBuy.forEach((n) => {
-          if (addItemToShoppingList({ ingId: n.ing.id, name: n.ing.name, qtyText: `${n.packsToBuy} × ${n.ing.packLabel}` })) added++;
+          if (addItemToShoppingList({
+            ingId: n.ing.id,
+            name: n.ing.name,
+            packs: n.packsToBuy,
+            qtyText: `${n.packsToBuy} × ${n.ing.packLabel}`
+          })) added++;
         });
         persist(true);
         closeModal('modalPlanner');
@@ -1692,9 +1698,38 @@
     document.addEventListener('change', (e) => {
       const toggle = e.target.closest('[data-shop-toggle]');
       if (toggle) {
-        const item = getActiveEvent().shoppingList.find((i) => i.id === toggle.dataset.shopToggle);
+        const ev = getActiveEvent();
+        const item = ev.shoppingList.find((i) => i.id === toggle.dataset.shopToggle);
         if (item) {
-          item.bought = toggle.checked;
+          const nowBought = toggle.checked;
+          item.bought = nowBought;
+
+          // Identificar el ingrediente de Qué tenemos (por ingId o coincidencia de nombre)
+          let targetIngId = item.ingId || null;
+          if (!targetIngId) {
+            const match = getAllIngredients(ev).find(
+              (ing) => ing.name.toLowerCase() === String(item.name || '').toLowerCase()
+            );
+            if (match) targetIngId = match.id;
+          }
+
+          if (targetIngId) {
+            if (!ev.inventory) ev.inventory = {};
+            const packs = Math.max(0.25, Number(item.packs) || 1);
+            if (nowBought && !item.addedToBar) {
+              const next = Math.round(((Number(ev.inventory[targetIngId]) || 0) + packs) * 4) / 4;
+              ev.inventory[targetIngId] = next;
+              item.addedToBar = packs;
+              showToast(`✅ ¡Comprado! Sumamos +${formatFraction(packs)} ${item.name} a Qué tenemos`);
+            } else if (!nowBought && item.addedToBar > 0) {
+              const next = Math.max(0, Math.round(((Number(ev.inventory[targetIngId]) || 0) - item.addedToBar) * 4) / 4);
+              if (next <= 0) delete ev.inventory[targetIngId];
+              else ev.inventory[targetIngId] = next;
+              item.addedToBar = 0;
+              showToast(`↩️ Desmarcado y descontado de Qué tenemos`);
+            }
+          }
+
           persist(true);
           renderCompras();
           updateNavBadges();

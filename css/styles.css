@@ -2413,3 +2413,27 @@ img {
   flex-direction: column;
   gap: 4px;
 }
+
+
+.shop-quick-form select {
+  flex: 2;
+  min-width: 190px;
+}
+
+.shop-qty-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.shop-qty-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.shop-qty-box input {
+  width: 72px;
+  text-align: center;
+  font-weight: 700;
+}

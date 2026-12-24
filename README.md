@@ -12,11 +12,11 @@ Aplicación web familiar pensada para organizar la barra de tragos en reuniones,
 - Creá distintas festividades y guardalas por separado (Navidad, Año Nuevo, Cumpleaños, Asado, Juntada) sin perder las anteriores.
 - Cada fiesta genera un **código corto** y un **link directo** para compartir por WhatsApp.
 - Tu familia entra sin crear cuentas ni contraseñas: solo pone su **nombre**, elige su mascota de **La Manada** y queda unida a la fiesta en tiempo real.
-- Podés ver quiénes se unieron a la fiesta, qué botellas aporta cada integrante y eliminar una fiesta cuando ya no la necesites.
+- Podés ver quiénes se unieron a la fiesta, qué lleva cada integrante en Compras y eliminar una fiesta cuando ya no la necesites.
 
 ### 🍾 1. Qué tenemos (Barra compartida)
 - Cargá fácilmente cuántas botellas tenés con botones `+1` / `−1` y marcá si tenés una botella empezada (`+¼`, `+½`, `+¾`).
-- Todos ven el **total acumulado de la fiesta** y quién aporta cada bebida.
+- Todos ven el mismo stock compartido de la fiesta y cualquiera puede modificarlo al instante.
 - Podés agregar nuevas botellas, gaseosas o ingredientes con su dibujito representativo.
 
 ### 🍸 2. Tragos y Paso a Paso
@@ -28,7 +28,7 @@ Aplicación web familiar pensada para organizar la barra de tragos en reuniones,
 - Permite agregar tus propias recetas familiares.
 
 ### 🛒 3. Compras familiares
-- Lista de compras compartida en tiempo real con botón **"Lo llevo yo"** para repartir qué trae cada integrante y no comprar cosas repetidas.
+- Elegí qué falta comprar con las mismas opciones de **Qué tenemos** (o agregá ítems libres), repartí con **"Lo llevo yo"** y al tachar lo comprado se suma automáticamente a **Qué tenemos**.
 - Filtros rápidos para ver **Todos**, **Solo lo mío**, **Sin asignar** o la lista agrupada **Por integrante** (lista para copiar a WhatsApp).
 - Incluye un **calculador opcional por tragos y personas** que descuenta lo que ya está en la barra y suma automáticamente los faltantes a la lista.
 
