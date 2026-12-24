@@ -151,7 +151,7 @@
   }
 
   /* ---------- MERGE SEGURO EN LA NUBE (BARRA COMPARTIDA + MIEMBROS SIN PISAR) ---------- */
-  function mergeEvents(remoteEv, localEv) {
+  function mergeEvents(remoteEv, localEv, options = {}) {
     if (!remoteEv) return localEv;
     const merged = JSON.parse(JSON.stringify(remoteEv));
     merged.name = localEv.name || merged.name;
@@ -166,6 +166,9 @@
     const memberMap = new Map();
     (remoteEv.members || []).forEach((m) => memberMap.set(m.id, m));
     (localEv.members || []).forEach((m) => memberMap.set(m.id, m));
+    if (options.removedMemberId) {
+      memberMap.delete(options.removedMemberId);
+    }
     merged.members = Array.from(memberMap.values());
 
     // Unir recetas e ingredientes custom por ID
@@ -183,7 +186,7 @@
     return merged;
   }
 
-  async function pushEventCloud(ev) {
+  async function pushEventCloud(ev, options = {}) {
     const sb = getSupabase();
     if (!sb) return { ok: false, offline: true };
     try {
@@ -194,7 +197,7 @@
         .maybeSingle();
 
       const payload = existing && existing.data
-        ? mergeEvents(migrateLegacyEvent(existing.data), ev)
+        ? mergeEvents(migrateLegacyEvent(existing.data), ev, options)
         : ev;
 
       const { error } = await sb
@@ -251,12 +254,17 @@
     }
   }
 
-  function subscribeEventCloud(code, onRemoteUpdate, onRemoteDelete) {
+  function unsubscribeEventCloud() {
     const sb = getSupabase();
     if (realtimeChannel) {
       try { sb?.removeChannel(realtimeChannel); } catch {}
       realtimeChannel = null;
     }
+  }
+
+  function subscribeEventCloud(code, onRemoteUpdate, onRemoteDelete) {
+    const sb = getSupabase();
+    unsubscribeEventCloud();
     if (!sb || !code) return;
 
     realtimeChannel = sb
@@ -364,6 +372,7 @@
     fetchEventCloud,
     deleteEventCloud,
     subscribeEventCloud,
+    unsubscribeEventCloud,
     buildShareUrl,
     getInviteCodeFromUrl,
     parseEventFromHash

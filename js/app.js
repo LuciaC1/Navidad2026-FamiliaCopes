@@ -472,10 +472,48 @@
           </div>
         `;
       }).join('')}
-      <button type="button" class="btn btn-accent" id="btnInviteFromMembers" style="width:100%; margin-top:8px;">
-        🔗 Invitar a más familiares (Código: ${escHtml(ev.code)})
-      </button>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
+        <button type="button" class="btn btn-accent" id="btnInviteFromMembers" style="flex:1;">
+          🔗 Invitar familiares (${escHtml(ev.code)})
+        </button>
+        <button type="button" class="btn btn-outline" id="btnLeaveFromMembers">
+          🚪 Salir de la fiesta
+        </button>
+      </div>
     `;
+  }
+
+  async function leaveEventByCode(code) {
+    const ev = state.events.find((x) => x.code === code);
+    if (!ev) return;
+    if (!confirm(`¿Querés salir de la fiesta "${ev.name}"?\nLos demás familiares seguirán viéndola normalmente.`)) return;
+
+    const myId = state.currentUser ? state.currentUser.id : null;
+    if (myId) {
+      ev.members = (ev.members || []).filter((m) => m.id !== myId);
+      // Dejar sin asignar las compras que tenía tomadas esta persona
+      (ev.shoppingList || []).forEach((it) => {
+        if (it.assignedTo === myId && !it.bought) it.assignedTo = null;
+      });
+      if (STORAGE.isCloudEnabled()) {
+        await STORAGE.pushEventCloud(ev, { removedMemberId: myId });
+      }
+    }
+
+    STORAGE.unsubscribeEventCloud();
+    state.events = state.events.filter((x) => x.code !== code);
+    state.activeCode = state.events[0] ? state.events[0].code : null;
+    STORAGE.saveStateLocal(state);
+
+    // Limpiar ?fiesta=... de la URL si había entrado por link de invitación
+    if (window.location.search.includes('fiesta=')) {
+      history.replaceState(null, '', window.location.pathname);
+    }
+
+    closeModal('modalSettings');
+    closeModal('modalMembers');
+    openHomeView();
+    showToast(`🚪 Saliste de "${ev.name}"`);
   }
 
   async function deleteEventByCode(code) {
@@ -1176,6 +1214,10 @@
       renderMembersModal();
       openModal('modalMembers');
     });
+    document.getElementById('btnLeaveCurrentEvent').addEventListener('click', async () => {
+      const ev = getActiveEvent();
+      if (ev) await leaveEventByCode(ev.code);
+    });
     document.getElementById('btnDeleteCurrentEvent').addEventListener('click', async () => {
       const ev = getActiveEvent();
       if (ev) await deleteEventByCode(ev.code);
@@ -1430,10 +1472,15 @@
         return;
       }
 
-      // Invitar desde modal Quiénes están
+      // Invitar o salir desde modal Quiénes están
       if (t.closest('#btnInviteFromMembers')) {
         closeModal('modalMembers');
         openShareModal();
+        return;
+      }
+      if (t.closest('#btnLeaveFromMembers')) {
+        const ev = getActiveEvent();
+        if (ev) await leaveEventByCode(ev.code);
         return;
       }
 
