@@ -2044,3 +2044,339 @@ img {
     top: 3px;
   }
 }
+
+
+/* ==========================================================================
+   NUEVA ARQUITECTURA EN CAPAS (HOME DE FIESTAS + 3 PESTAÑAS + APORTES EN VIVO)
+   ========================================================================== */
+[hidden] {
+  display: none !important;
+}
+
+.sync-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  margin-top: 2px;
+}
+
+.sync-badge.live {
+  color: var(--ok-color);
+}
+
+.back-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 11px;
+  border-radius: 999px;
+  border: 1.5px solid var(--paper-border);
+  background: var(--paper-card);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  min-height: 36px;
+  white-space: nowrap;
+}
+
+.back-pill-btn:hover {
+  background: var(--paper-card-alt);
+}
+
+.event-header-name {
+  font-family: var(--font-script);
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  line-height: 1.05;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 170px;
+}
+
+.event-header-code {
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+
+.event-header-code strong {
+  color: var(--ink-accent);
+  letter-spacing: 0.05em;
+}
+
+.desktop-nav-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.mobile-nav-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.mobile-nav-3 .nav-tab {
+  font-size: 0.76rem;
+}
+
+.mobile-nav-3 .nav-badge {
+  right: 22%;
+  top: 4px;
+}
+
+/* Home de Fiestas */
+.home-hero {
+  text-align: center;
+  padding: 26px 18px 22px;
+  margin-bottom: 18px;
+}
+
+.home-hero-art {
+  max-width: 220px;
+  margin: 0 auto 10px;
+}
+
+.home-hero-art .hero-art-img {
+  max-height: 220px;
+}
+
+.home-primary-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.home-primary-actions .btn {
+  min-width: 190px;
+}
+
+.events-cards-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+@media (min-width: 680px) {
+  .events-cards-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.event-home-card {
+  background: var(--paper-card);
+  border: 1.5px solid var(--paper-border);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.2s ease;
+}
+
+.event-home-card:hover {
+  border-color: var(--ink-primary);
+  transform: translateY(-2px);
+}
+
+.event-home-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.event-home-title {
+  font-family: var(--font-script);
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: var(--ink-accent);
+  line-height: 1.05;
+  margin: 0;
+}
+
+.event-home-code {
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  background: var(--pill-bg);
+  color: var(--ink-primary);
+  padding: 4px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.event-home-meta {
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.event-home-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* Banner mini adentro de una fiesta */
+.event-mini-banner {
+  background: var(--paper-card);
+  border: 1px solid var(--paper-border);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.event-mini-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.event-mini-thumb {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.event-mini-title {
+  font-family: var(--font-script);
+  font-size: 1.55rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  line-height: 1.05;
+}
+
+.event-mini-sub {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+.event-members-strip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.member-mini-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--paper-bg);
+  border: 1px solid var(--paper-border);
+  border-radius: 999px;
+  padding: 2px 8px 2px 3px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink-text);
+}
+
+/* Aportes por integrante dentro de cada tarjeta de botella */
+.contrib-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.contrib-chip {
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--paper-bg);
+  border: 1px solid var(--paper-border);
+  border-radius: 999px;
+  padding: 2px 8px;
+  color: var(--ink-text);
+}
+
+.contrib-chip.is-mine {
+  background: var(--ok-bg);
+  border-color: var(--ok-border);
+  color: var(--ok-color);
+}
+
+.my-contrib-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  margin-bottom: 2px;
+}
+
+/* Tarjeta de trago interactiva (tocable para Paso a Paso) */
+.drink-tap-card {
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.drink-tap-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-soft);
+}
+
+.modal-box-lg {
+  max-width: 680px;
+}
+
+.share-code-card {
+  background: var(--paper-card);
+  border: 2px dashed var(--ink-primary);
+  border-radius: 14px;
+  padding: 14px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.share-code-big {
+  font-size: 1.7rem;
+  letter-spacing: 0.14em;
+  color: var(--ink-accent);
+  font-weight: 800;
+}
+
+.shop-quick-form {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.shop-quick-form input:first-child {
+  flex: 2;
+  min-width: 170px;
+}
+
+.shop-quick-form input:nth-child(2) {
+  flex: 1;
+  min-width: 110px;
+}
+
+@media (max-width: 600px) {
+  .home-primary-actions .btn {
+    width: 100%;
+  }
+  .shop-quick-form .btn {
+    width: 100%;
+  }
+  .event-header-name {
+    max-width: 130px;
+    font-size: 1.25rem;
+  }
+}

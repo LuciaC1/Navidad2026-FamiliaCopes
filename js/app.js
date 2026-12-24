@@ -1,5 +1,10 @@
 /* ==========================================================================
-   js/app.js — Lógica completa del Recetario de Tragos de La Manada
+   js/app.js — Recetario de Tragos de La Manada (Arquitectura en 3 Capas)
+   Capa 0: Mis Fiestas (crear / unirse por código o link)
+   Capa 1: Adentro de una fiesta — 3 pestañas:
+           1. Qué tenemos (barra compartida con aportes por integrante)
+           2. Tragos (recetas + disponibles en negro/rojo + paso a paso al tocar)
+           3. Compras (lista familiar + "Lo llevo yo" + calculador opcional)
    ========================================================================== */
 
 (function () {
@@ -9,60 +14,123 @@
   const ART = window.MANADA_ART;
   const STORAGE = window.MANADA_STORAGE;
 
-  /* ---------- ESTADO DE LA APP Y UI ---------- */
   let state = STORAGE.loadState();
+  let syncTimer = null;
 
   const ui = {
-    activeTab: 'recetario',
-    recipeSearch: '',
-    recipeCategory: 'ALL',
+    view: 'home', // 'home' | 'event'
+    activeTab: 'barra', // 'barra' | 'tragos' | 'compras'
     barSearch: '',
     barCategory: 'all',
-    wizard: {
-      step: 1,
-      filterOnlyReady: false,
+    recipeSearch: '',
+    recipeCategory: 'ALL',
+    shopFilter: 'all', // 'all' | 'mine' | 'unassigned' | 'by_member'
+    detail: {
       recipeId: null,
       vesselId: 'vaso_largo',
       qty: 1,
       checkedSteps: {}
     },
-    comprasSubtab: 'plan',
-    selectedMemberFilter: 'ALL',
     selectedProfilePet: 'terma',
     selectedRecipeArt: 'gin_tonic',
     selectedBottleArt: 'bottle_clear'
   };
 
-  /* ---------- HELPERS DE ESTADO ---------- */
+  /* ---------- HELPERS DE ESTADO Y APORTES POR INTEGRANTE ---------- */
   function getActiveEvent() {
-    let ev = state.events.find((e) => e.id === state.activeEventId);
+    let ev = state.events.find((e) => e.code === state.activeCode);
     if (!ev) {
       ev = state.events[0];
-      state.activeEventId = ev.id;
+      state.activeCode = ev.code;
     }
     return ev;
   }
 
-  function getAllIngredients() {
-    const ev = getActiveEvent();
+  function getMyContribKey() {
+    return state.currentUser ? state.currentUser.id : '_general';
+  }
+
+  function getAllIngredients(ev = getActiveEvent()) {
     return [...DATA.DEFAULT_INGREDIENTS, ...(ev.customIngredients || [])];
   }
 
-  function getIngredientById(id) {
-    return getAllIngredients().find((i) => i.id === id);
+  function getIngredientById(id, ev = getActiveEvent()) {
+    return getAllIngredients(ev).find((i) => i.id === id);
   }
 
-  function getAllRecipes() {
-    const ev = getActiveEvent();
+  function getAllRecipes(ev = getActiveEvent()) {
     return [...DATA.DEFAULT_RECIPES, ...(ev.customRecipes || [])];
   }
 
-  function getRecipeById(id) {
-    return getAllRecipes().find((r) => r.id === id);
+  function getRecipeById(id, ev = getActiveEvent()) {
+    return getAllRecipes(ev).find((r) => r.id === id);
   }
 
-  function persist() {
-    STORAGE.saveState(state);
+  /* Suma total de botellas de un ingrediente aportadas por TODOS los integrantes */
+  function getTotalBottles(ingId, ev = getActiveEvent()) {
+    let sum = 0;
+    Object.values(ev.contributions || {}).forEach((bag) => {
+      if (bag && bag[ingId] > 0) sum += Number(bag[ingId]);
+    });
+    return Math.round(sum * 4) / 4;
+  }
+
+  /* Mi propio aporte de un ingrediente */
+  function getMyBottles(ingId, ev = getActiveEvent()) {
+    const key = getMyContribKey();
+    const bag = (ev.contributions && ev.contributions[key]) || {};
+    return Math.round((Number(bag[ingId]) || 0) * 4) / 4;
+  }
+
+  /* Detalle de quién aporta cuánto para un ingrediente */
+  function getBottleContributors(ingId, ev = getActiveEvent()) {
+    const list = [];
+    Object.entries(ev.contributions || {}).forEach(([k, bag]) => {
+      const qty = Number(bag && bag[ingId]) || 0;
+      if (qty <= 0) return;
+      if (k === '_general') {
+        list.push({ id: k, name: 'En casa', qty, isMine: getMyContribKey() === '_general' });
+      } else {
+        const m = (ev.members || []).find((x) => x.id === k);
+        list.push({
+          id: k,
+          name: m ? m.name : 'Familiar',
+          qty,
+          isMine: state.currentUser && state.currentUser.id === k
+        });
+      }
+    });
+    return list;
+  }
+
+  function getAvailableAmount(ingId, ev = getActiveEvent()) {
+    const ing = getIngredientById(ingId, ev);
+    if (!ing) return 0;
+    return getTotalBottles(ingId, ev) * ing.bottleSize;
+  }
+
+  function countItemsWithStock(ev = getActiveEvent()) {
+    return getAllIngredients(ev).filter((ing) => getTotalBottles(ing.id, ev) > 0).length;
+  }
+
+  function persist(syncCloud = true) {
+    const ev = getActiveEvent();
+    if (ev) ev.updatedAt = new Date().toISOString();
+    STORAGE.saveStateLocal(state);
+
+    if (syncCloud && STORAGE.isCloudEnabled() && ev) {
+      clearTimeout(syncTimer);
+      syncTimer = setTimeout(async () => {
+        const res = await STORAGE.pushEventCloud(ev, getMyContribKey());
+        if (res.ok && res.data) {
+          const idx = state.events.findIndex((e) => e.code === res.data.code);
+          if (idx >= 0) {
+            state.events[idx] = res.data;
+            STORAGE.saveStateLocal(state);
+          }
+        }
+      }, 280);
+    }
   }
 
   function escHtml(str) {
@@ -82,24 +150,16 @@
     toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
   }
 
-  /* ---------- FORMATO DE FRACCIONES Y CANTIDADES ---------- */
+  /* ---------- FORMATOS ---------- */
   function formatFraction(val) {
     const num = Number(val) || 0;
     if (num <= 0) return '0';
-    const whole = Math.floor(num);
+    const whole = Math.floor(num + 0.001);
     const rem = Math.round((num - whole) * 4);
     const fracMap = { 0: '', 1: '¼', 2: '½', 3: '¾', 4: '' };
     if (rem === 4) return String(whole + 1);
     if (whole === 0) return fracMap[rem] || num.toFixed(2);
     return rem === 0 ? String(whole) : `${whole} ${fracMap[rem]}`;
-  }
-
-  function getAvailableAmount(ingId) {
-    const ev = getActiveEvent();
-    const ing = getIngredientById(ingId);
-    if (!ing) return 0;
-    const bottles = Number(ev.inventory[ingId]) || 0;
-    return bottles * ing.bottleSize;
   }
 
   function formatIngredientAmount(amount, unit) {
@@ -114,41 +174,19 @@
       const r = Math.round(amount * 4) / 4;
       return `${formatFraction(r)} u.`;
     }
-    if (unit === 'hojas') {
-      return `${Math.max(1, Math.round(amount))} hojas`;
-    }
+    if (unit === 'hojas') return `${Math.max(1, Math.round(amount))} hojas`;
     if (unit === 'cditas') {
       const r = Math.round(amount * 2) / 2;
       return `${r} cdita${r === 1 ? '' : 's'}.`;
     }
-    if (unit === 'porc') {
-      return amount <= 1.2 ? 'a gusto' : `${Math.round(amount)} porc.`;
-    }
+    if (unit === 'porc') return amount <= 1.2 ? 'a gusto' : `${Math.round(amount)} porc.`;
     return `${Math.round(amount * 10) / 10} ${unit}`;
   }
 
-  function formatRecipeLine(recipe, multiplier) {
-    return recipe.ingredients.map((item) => {
-      const ing = getIngredientById(item.id);
-      const name = ing ? ing.name.toLowerCase() : item.id;
-      if (multiplier === 1 && item.display) {
-        return item.display;
-      }
-      const scaled = item.amount * multiplier;
-      if (item.unit === 'porc' && item.id === 'hielo') return 'hielo';
-      if (item.unit === 'ml') return `${Math.round(scaled)} ml ${name}`;
-      if (item.unit === 'hojas') return `${Math.round(scaled)} hojas de ${name}`;
-      if (item.unit === 'cditas') return `${Math.round(scaled * 2) / 2} cditas. de ${name}`;
-      if (item.unit === 'u') return `${formatFraction(Math.round(scaled * 4) / 4)} ${name}`;
-      return `${formatIngredientAmount(scaled, item.unit)} ${name}`;
-    }).join(' · ');
-  }
-
-  /* ---------- ANÁLISIS DE STOCK POR RECETA ---------- */
-  function evaluateRecipeStock(recipe) {
+  function evaluateRecipeStock(recipe, ev = getActiveEvent()) {
     const items = recipe.ingredients.map((req) => {
-      const ing = getIngredientById(req.id);
-      const avail = getAvailableAmount(req.id);
+      const ing = getIngredientById(req.id, ev);
+      const avail = getAvailableAmount(req.id, ev);
       const haveEnough = avail >= req.amount;
       const maxServings = req.amount > 0 ? Math.floor(avail / req.amount) : 99;
       return {
@@ -163,59 +201,144 @@
         maxServings
       };
     });
-
-    const requiredItems = items.filter((x) => !x.optional);
-    const missingRequired = requiredItems.filter((x) => !x.haveEnough);
+    const required = items.filter((x) => !x.optional);
+    const missingRequired = required.filter((x) => !x.haveEnough);
     const canMake = missingRequired.length === 0;
-    const maxServings = canMake
-      ? Math.min(...requiredItems.map((x) => x.maxServings))
-      : 0;
-
-    return {
-      recipe,
-      items,
-      missingRequired,
-      missingCount: missingRequired.length,
-      canMake,
-      maxServings
-    };
+    const maxServings = canMake ? Math.min(...required.map((x) => x.maxServings)) : 0;
+    return { recipe, items, missingRequired, missingCount: missingRequired.length, canMake, maxServings };
   }
 
-  /* ---------- TEMA Y ENCABEZADO ---------- */
+  /* ---------- NAVEGACIÓN ENTRE CAPA 0 (FIESTAS) Y CAPA 1 (FIESTA ACTIVA) ---------- */
+  function openHomeView() {
+    ui.view = 'home';
+    document.getElementById('view-home').hidden = false;
+    document.getElementById('view-event').hidden = true;
+    document.getElementById('headerLeftHome').hidden = false;
+    document.getElementById('headerLeftEvent').hidden = true;
+    document.getElementById('btnShareLink').hidden = true;
+    document.getElementById('btnOpenSettings').hidden = true;
+    document.getElementById('desktopNav').hidden = true;
+    document.getElementById('mobileNav').hidden = true;
+
+    applyTheme();
+    renderHome();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  async function enterEvent(code, tab = 'barra') {
+    state.activeCode = code;
+    const ev = getActiveEvent();
+
+    // Si el usuario actual ya eligió nombre y mascota, asegurarlo en miembros de esta fiesta
+    if (state.currentUser) {
+      ensureUserInEvent(ev, state.currentUser);
+    }
+
+    ui.view = 'event';
+    document.getElementById('view-home').hidden = true;
+    document.getElementById('view-event').hidden = false;
+    document.getElementById('headerLeftHome').hidden = true;
+    document.getElementById('headerLeftEvent').hidden = false;
+    document.getElementById('btnShareLink').hidden = false;
+    document.getElementById('btnOpenSettings').hidden = false;
+    document.getElementById('desktopNav').hidden = false;
+    document.getElementById('mobileNav').hidden = false;
+
+    persist(true);
+    applyTheme();
+    switchTab(tab);
+
+    // Suscribirse a cambios en tiempo real en Supabase
+    STORAGE.subscribeEventCloud(ev.code, (remoteEv) => {
+      const idx = state.events.findIndex((e) => e.code === remoteEv.code);
+      if (idx >= 0) {
+        state.events[idx] = remoteEv;
+      } else {
+        state.events.push(remoteEv);
+      }
+      STORAGE.saveStateLocal(state);
+      if (ui.view === 'event' && state.activeCode === remoteEv.code) {
+        applyTheme();
+        renderActiveTab();
+        updateNavBadges();
+      }
+    });
+  }
+
+  function ensureUserInEvent(ev, user) {
+    if (!user) return;
+    if (!ev.members.some((m) => m.id === user.id)) {
+      ev.members.push({ ...user });
+    }
+    // Si había aportes cargados en _general antes de ponerse nombre, moverlos a su nombre
+    if (ev.contributions && ev.contributions._general) {
+      ev.contributions[user.id] = {
+        ...(ev.contributions[user.id] || {}),
+        ...ev.contributions._general
+      };
+      delete ev.contributions._general;
+    }
+  }
+
+  function switchTab(tabName) {
+    ui.activeTab = tabName;
+    document.querySelectorAll('.tab-panel').forEach((p) => {
+      p.classList.toggle('active', p.id === `tab-${tabName}`);
+    });
+    document.querySelectorAll('.nav-tab').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.tab === tabName);
+    });
+    renderActiveTab();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function renderActiveTab() {
+    if (ui.activeTab === 'barra') renderBarra();
+    if (ui.activeTab === 'tragos') renderTragos();
+    if (ui.activeTab === 'compras') renderCompras();
+    updateNavBadges();
+  }
+
+  /* ---------- TEMA Y HEADER ---------- */
   function applyTheme() {
     const ev = getActiveEvent();
     const theme = DATA.THEMES[ev.theme] || DATA.THEMES.navidad;
     document.documentElement.setAttribute('data-theme', theme.id);
 
-    document.getElementById('headerBrandTitle').textContent = theme.title;
-    document.getElementById('headerEventEmoji').textContent = theme.emoji;
+    // Estado sync
+    const syncEl = document.getElementById('syncStatusBadge');
+    if (STORAGE.isCloudEnabled()) {
+      syncEl.textContent = '🟢 En vivo con tu familia';
+      syncEl.classList.add('live');
+    } else {
+      syncEl.textContent = '📱 Modo local (listo para conectar en vivo)';
+      syncEl.classList.remove('live');
+    }
+
+    // Header de fiesta
     document.getElementById('headerEventName').textContent = ev.name;
+    document.getElementById('headerEventEmoji').textContent = theme.emoji;
+    document.getElementById('headerEventCode').textContent = ev.code;
 
-    document.getElementById('heroTitle').textContent = theme.title;
-    document.getElementById('heroSubtitle').textContent = theme.subtitle;
-    document.getElementById('heroTagline').textContent = theme.tagline;
-    document.getElementById('heroCoverImg').src = theme.coverImg;
-    document.getElementById('footerGreeting').textContent = theme.footerGreeting;
+    // Banner mini adentro de fiesta
+    document.getElementById('eventMiniCover').src = theme.coverImg;
+    document.getElementById('eventBannerTitle').textContent = theme.title;
+    document.getElementById('eventBannerSub').textContent = theme.tagline;
 
-    const orn = ART.renderHeaderOrnament(theme.id);
-    document.getElementById('heroOrnamentTop').innerHTML = orn;
-    document.getElementById('heroOrnamentBottom').innerHTML = orn;
-    document.getElementById('footerOrnamentTop').innerHTML = orn;
-    document.getElementById('footerOrnamentBottom').innerHTML = orn;
-
-    // Selector rápido de temas en portada
-    const sw = document.getElementById('themeSwitcherRow');
-    sw.innerHTML = Object.values(DATA.THEMES).map((t) => `
-      <button type="button" class="theme-chip ${t.id === theme.id ? 'active' : ''}" data-set-theme="${t.id}">
-        <span>${t.emoji}</span> ${t.label}
-      </button>
+    const membersStrip = document.getElementById('eventMembersStrip');
+    membersStrip.innerHTML = (ev.members || []).map((m) => `
+      <span class="member-mini-pill">
+        ${ART.renderPet(m.petId, ev.theme, 22)}
+        <span>${escHtml(m.name)}</span>
+      </span>
     `).join('');
 
-    // Cierre de la manada vestida según tema
-    const manadaBox = document.getElementById('manadaFooterShowcase');
-    manadaBox.innerHTML = DATA.MANADA_PETS.map((pet) => `
+    // Home portada y manada
+    document.getElementById('homeOrnament').innerHTML = ART.renderHeaderOrnament(theme.id);
+    document.getElementById('homeCoverImg').src = theme.coverImg;
+    document.getElementById('homeManadaShowcase').innerHTML = DATA.MANADA_PETS.map((pet) => `
       <div class="pet-card">
-        ${ART.renderPet(pet.id, theme.id, 84)}
+        ${ART.renderPet(pet.id, theme.id, 78)}
         <div class="pet-name">${pet.name}</div>
       </div>
     `).join('');
@@ -232,22 +355,21 @@
       nameEl.textContent = state.currentUser.name;
     } else {
       petEl.innerHTML = ART.renderPet('terma', ev.theme, 30);
-      nameEl.textContent = 'Elegí tu perfil';
+      nameEl.textContent = '¿Quién sos?';
     }
   }
 
   function updateNavBadges() {
     const ev = getActiveEvent();
-    const bottlesWithStock = Object.values(ev.inventory || {}).filter((v) => v > 0).length;
-    const readyCount = getAllRecipes().filter((r) => evaluateRecipeStock(r).canMake).length;
+    const bottlesCount = countItemsWithStock(ev);
+    const readyCount = getAllRecipes(ev).filter((r) => evaluateRecipeStock(r, ev).canMake).length;
     const pendingShop = (ev.shoppingList || []).filter((i) => !i.bought).length;
 
     const pairs = [
-      ['badgeBarraDesktop', 'badgeBarraMobile', bottlesWithStock],
+      ['badgeBarraDesktop', 'badgeBarraMobile', bottlesCount],
       ['badgeReadyDesktop', 'badgeReadyMobile', readyCount],
       ['badgeShopDesktop', 'badgeShopMobile', pendingShop]
     ];
-
     pairs.forEach(([dId, mId, count]) => {
       [dId, mId].forEach((id) => {
         const el = document.getElementById(id);
@@ -257,108 +379,56 @@
       });
     });
 
-    const statBottle = document.getElementById('statBottleCount');
-    const statReady = document.getElementById('statReadyDrinks');
-    if (statBottle) statBottle.textContent = bottlesWithStock;
-    if (statReady) statReady.textContent = readyCount;
-  }
-
-  /* ---------- NAVEGACIÓN ENTRE PESTAÑAS ---------- */
-  function switchTab(tabName) {
-    ui.activeTab = tabName;
-    document.querySelectorAll('.tab-panel').forEach((p) => {
-      p.classList.toggle('active', p.id === `tab-${tabName}`);
-    });
-    document.querySelectorAll('.nav-tab').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.tab === tabName);
-    });
-
-    if (tabName === 'recetario') renderRecetario();
-    if (tabName === 'barra') renderBarra();
-    if (tabName === 'disponibles') renderDisponibles();
-    if (tabName === 'preparar') renderWizard();
-    if (tabName === 'compras') renderCompras();
-
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const statB = document.getElementById('statBottleCount');
+    const statR = document.getElementById('statReadyDrinks');
+    if (statB) statB.textContent = bottlesCount;
+    if (statR) statR.textContent = readyCount;
   }
 
   /* ========================================================================
-     PESTAÑA 1: RECETARIO
+     CAPA 0: HOME — MIS FIESTAS
      ======================================================================== */
-  function renderRecetario() {
-    const allRecipes = getAllRecipes();
-    const cats = Array.from(new Set([...DATA.RECIPE_CATEGORIES, ...allRecipes.map((r) => r.category)]));
-
-    // Pills de categoría
-    const pillsEl = document.getElementById('recipeCategoryPills');
-    pillsEl.innerHTML = [
-      `<button type="button" class="filter-pill ${ui.recipeCategory === 'ALL' ? 'active' : ''}" data-rcat="ALL">Todos (${allRecipes.length})</button>`,
-      ...cats.map((c) => `<button type="button" class="filter-pill ${ui.recipeCategory === c ? 'active' : ''}" data-rcat="${escHtml(c)}">${escHtml(c)}</button>`)
-    ].join('');
-
-    const q = ui.recipeSearch.trim().toLowerCase();
-    const filtered = allRecipes.filter((r) => {
-      if (ui.recipeCategory !== 'ALL' && r.category !== ui.recipeCategory) return false;
-      if (!q) return true;
-      const ingNames = r.ingredients.map((i) => (getIngredientById(i.id)?.name || i.id).toLowerCase()).join(' ');
-      return r.name.toLowerCase().includes(q) || r.category.toLowerCase().includes(q) || ingNames.includes(q);
-    });
-
-    const container = document.getElementById('recipesContainer');
-    if (filtered.length === 0) {
-      container.innerHTML = `<div class="empty-state">No encontramos tragos con "${escHtml(ui.recipeSearch)}". ¡Podés agregarlo con el botón "+ Agregar trago"!</div>`;
-      return;
-    }
-
-    // Agrupar por categoría respetando el orden del PDF
-    const groups = {};
-    filtered.forEach((r) => {
-      if (!groups[r.category]) groups[r.category] = [];
-      groups[r.category].push(r);
-    });
-
-    container.innerHTML = Object.entries(groups).map(([cat, list]) => `
-      <div class="section-divider"><span>[ ${escHtml(cat)} ]</span></div>
-      <div class="recipes-grid">
-        ${list.map((r) => {
-          const evStock = evaluateRecipeStock(r);
-          return `
-          <article class="recipe-card">
-            <div class="recipe-art">${ART.renderDrinkArt(r.art, 70)}</div>
-            <div class="recipe-body">
-              <div class="recipe-name-row">
-                <h4 class="recipe-name">${escHtml(r.name)}</h4>
-                ${evStock.canMake
-                  ? `<span class="avail-status-badge ready">✓ Tenés todo</span>`
-                  : `<span class="recipe-tag">${r.fromPdf ? 'Carta PDF' : 'Clásico AR'}</span>`}
-              </div>
-              <p class="recipe-measures"><strong>1 VASO</strong> ${escHtml(formatRecipeLine(r, 1))}</p>
-              <p class="recipe-measures"><strong>JARRA x6</strong> ${escHtml(formatRecipeLine(r, 6))}</p>
-              <p class="recipe-note">${escHtml(r.note)}</p>
-              <div class="recipe-card-actions">
-                <button type="button" class="btn btn-primary btn-sm" data-prep-recipe="${escHtml(r.id)}">🫗 Paso a paso</button>
-                <button type="button" class="btn btn-outline btn-sm" data-plan-add="${escHtml(r.id)}">＋ Sumar al plan</button>
-                ${r.isCustom ? `<button type="button" class="btn btn-outline btn-sm" style="color:var(--missing-color);" data-del-custom-recipe="${escHtml(r.id)}">✕</button>` : ''}
-              </div>
-            </div>
-          </article>
-        `;
-        }).join('')}
-      </div>
-    `).join('');
+  function renderHome() {
+    const grid = document.getElementById('homeEventsGrid');
+    grid.innerHTML = state.events.map((ev) => {
+      const theme = DATA.THEMES[ev.theme] || DATA.THEMES.navidad;
+      const bottles = countItemsWithStock(ev);
+      const ready = getAllRecipes(ev).filter((r) => evaluateRecipeStock(r, ev).canMake).length;
+      const shopPending = (ev.shoppingList || []).filter((i) => !i.bought).length;
+      return `
+        <article class="event-home-card" data-open-event="${escHtml(ev.code)}">
+          <div class="event-home-top">
+            <h3 class="event-home-title">${theme.emoji} ${escHtml(ev.name)}</h3>
+            <span class="event-home-code">${escHtml(ev.code)}</span>
+          </div>
+          <div class="event-home-meta">
+            <span>🍾 ${bottles} en barra</span>
+            <span>🍸 ${ready} tragos salen</span>
+            <span>🛒 ${shopPending} por comprar</span>
+            <span>🐾 ${(ev.members || []).length} en la manada</span>
+          </div>
+          <div class="event-home-footer">
+            <span class="btn btn-primary btn-sm" style="flex:1;">Entrar a la fiesta →</span>
+            ${state.events.length > 1
+              ? `<button type="button" class="btn btn-outline btn-sm" style="color:var(--missing-color);" data-del-home-event="${escHtml(ev.code)}" title="Quitar de mi lista">🗑️</button>`
+              : ''}
+          </div>
+        </article>
+      `;
+    }).join('');
   }
 
   /* ========================================================================
-     PESTAÑA 2: MI BARRA (INVENTARIO CON FRACCIONES)
+     PESTAÑA 1: QUÉ TENEMOS (BARRA COMPARTIDA CON APORTES POR INTEGRANTE)
      ======================================================================== */
   function renderBarra() {
     const ev = getActiveEvent();
-    const allIngs = getAllIngredients();
+    const allIngs = getAllIngredients(ev);
     const q = ui.barSearch.trim().toLowerCase();
 
     const filtered = allIngs.filter((ing) => {
-      const qty = Number(ev.inventory[ing.id]) || 0;
-      if (ui.barCategory === 'in_stock' && qty <= 0) return false;
+      const totalQty = getTotalBottles(ing.id, ev);
+      if (ui.barCategory === 'in_stock' && totalQty <= 0) return false;
       if (['alcohol', 'mixer', 'extra'].includes(ui.barCategory) && ing.category !== ui.barCategory) return false;
       if (q && !ing.name.toLowerCase().includes(q)) return false;
       return true;
@@ -366,8 +436,7 @@
 
     const container = document.getElementById('inventoryContainer');
     if (filtered.length === 0) {
-      container.innerHTML = `<div class="empty-state">No hay botellas en esta vista. Tocá <strong>"+ Agregar botella / gaseosa"</strong> o cambiá el filtro.</div>`;
-      updateNavBadges();
+      container.innerHTML = `<div class="empty-state">No hay botellas en esta vista. Probá cambiando el filtro o tocá <strong>"+ Otra botella / gaseosa"</strong>.</div>`;
       return;
     }
 
@@ -376,11 +445,10 @@
       mixer: 'GASEOSAS, JUGOS Y MIXERS',
       extra: 'HIELO, FRUTAS Y EXTRAS'
     };
-
     const groups = { alcohol: [], mixer: [], extra: [] };
-    filtered.forEach((ing) => {
-      (groups[ing.category] || groups.extra).push(ing);
-    });
+    filtered.forEach((ing) => (groups[ing.category] || groups.extra).push(ing));
+
+    const myName = state.currentUser ? state.currentUser.name : 'Tu aporte';
 
     container.innerHTML = Object.entries(groups)
       .filter(([, list]) => list.length > 0)
@@ -388,75 +456,103 @@
         <div class="section-divider"><span>[ ${catLabels[cat]} ]</span></div>
         <div class="inventory-grid">
           ${list.map((ing) => {
-            const qty = Number(ev.inventory[ing.id]) || 0;
-            const whole = Math.floor(qty + 0.001);
-            const frac = Math.round((qty - whole) * 4) / 4; // 0, 0.25, 0.5, 0.75
-            const totalUnits = qty * ing.bottleSize;
-            const fillRatio = qty <= 0 ? 0 : Math.min(1, qty);
+            const totalQty = getTotalBottles(ing.id, ev);
+            const myQty = getMyBottles(ing.id, ev);
+            const myWhole = Math.floor(myQty + 0.001);
+            const myFrac = Math.round((myQty - myWhole) * 4) / 4;
+            const contribs = getBottleContributors(ing.id, ev);
             const unitShort = ing.unit === 'ml' ? 'bot.' : 'u.';
-            const readout = qty <= 0
-              ? 'No tengo (0)'
-              : `${formatFraction(qty)} ${unitShort} · ${formatIngredientAmount(totalUnits, ing.unit)}`;
+            const totalReadout = totalQty <= 0
+              ? 'Todavía no hay (0)'
+              : `Total en fiesta: ${formatFraction(totalQty)} ${unitShort} · ${formatIngredientAmount(totalQty * ing.bottleSize, ing.unit)}`;
+
             return `
-            <div class="bottle-card ${qty > 0 ? 'has-stock' : ''}">
-              <div class="bottle-top">
-                <div class="bottle-art">${ART.renderBottleArt(ing.icon, fillRatio, 48)}</div>
-                <div class="bottle-info">
-                  <h4 class="bottle-name">${escHtml(ing.name)}</h4>
-                  <div class="bottle-meta">1 = ${escHtml(ing.packLabel)}</div>
-                  <div class="bottle-stock-readout">${escHtml(readout)}</div>
-                </div>
-              </div>
-              <div class="bottle-controls">
-                <div class="whole-stepper-row">
-                  <button type="button" class="stepper-btn whole-btn" data-inv-whole="${escHtml(ing.id)}" data-delta="-1" aria-label="Restar 1 entera" ${whole <= 0 && frac <= 0 ? 'disabled' : ''}>−1</button>
-                  <div class="whole-count-box">
-                    <span class="whole-count-num">${formatFraction(qty)}</span>
-                    <span class="whole-count-sub">${ing.unit === 'ml' ? (qty === 1 ? 'botella' : 'botellas') : 'unidades'}</span>
-                  </div>
-                  <button type="button" class="stepper-btn whole-btn whole-plus" data-inv-whole="${escHtml(ing.id)}" data-delta="1" aria-label="Sumar 1 entera">＋1</button>
-                </div>
-                <div class="fraction-extra-row">
-                  <span class="frac-label">¿Empezada?</span>
-                  <div class="fraction-presets">
-                    ${[0.25, 0.5, 0.75].map((f) => {
-                      const isOn = Math.abs(frac - f) < 0.01;
-                      return `
-                        <button type="button" class="frac-btn ${isOn ? 'active' : ''}" data-inv-frac="${escHtml(ing.id)}" data-frac="${f}" aria-pressed="${isOn}">
-                          +${formatFraction(f)}
-                        </button>
-                      `;
-                    }).join('')}
-                    ${qty > 0 ? `<button type="button" class="frac-btn frac-clear" data-inv-set="${escHtml(ing.id)}" data-val="0" title="Vaciar a 0">0</button>` : ''}
+              <div class="bottle-card ${totalQty > 0 ? 'has-stock' : ''}">
+                <div class="bottle-top">
+                  <div class="bottle-art">${ART.renderBottleArt(ing.icon, Math.min(1, totalQty), 48)}</div>
+                  <div class="bottle-info">
+                    <h4 class="bottle-name">${escHtml(ing.name)}</h4>
+                    <div class="bottle-meta">1 = ${escHtml(ing.packLabel)}</div>
+                    <div class="bottle-stock-readout">${escHtml(totalReadout)}</div>
                   </div>
                 </div>
+
+                ${contribs.length > 0 ? `
+                  <div class="contrib-strip">
+                    ${contribs.map((c) => `
+                      <span class="contrib-chip ${c.isMine ? 'is-mine' : ''}">
+                        ${escHtml(c.name)}: ${formatFraction(c.qty)}
+                      </span>
+                    `).join('')}
+                  </div>
+                ` : ''}
+
+                <div class="bottle-controls">
+                  <div class="my-contrib-label">Aporte de ${escHtml(myName)}:</div>
+                  <div class="whole-stepper-row">
+                    <button type="button" class="stepper-btn whole-btn" data-inv-whole="${escHtml(ing.id)}" data-delta="-1" ${myQty <= 0 ? 'disabled' : ''}>−1</button>
+                    <div class="whole-count-box">
+                      <span class="whole-count-num">${formatFraction(myQty)}</span>
+                      <span class="whole-count-sub">${ing.unit === 'ml' ? (myQty === 1 ? 'botella' : 'botellas') : 'unidades'}</span>
+                    </div>
+                    <button type="button" class="stepper-btn whole-btn whole-plus" data-inv-whole="${escHtml(ing.id)}" data-delta="1">＋1</button>
+                  </div>
+                  <div class="fraction-extra-row">
+                    <span class="frac-label">¿Empezada?</span>
+                    <div class="fraction-presets">
+                      ${[0.25, 0.5, 0.75].map((f) => {
+                        const isOn = Math.abs(myFrac - f) < 0.01;
+                        return `<button type="button" class="frac-btn ${isOn ? 'active' : ''}" data-inv-frac="${escHtml(ing.id)}" data-frac="${f}">+${formatFraction(f)}</button>`;
+                      }).join('')}
+                      ${myQty > 0 ? `<button type="button" class="frac-btn frac-clear" data-inv-set="${escHtml(ing.id)}" data-val="0" title="Poner mi aporte en 0">0</button>` : ''}
+                    </div>
+                  </div>
+                </div>
               </div>
-            </div>
             `;
           }).join('')}
         </div>
       `).join('');
+  }
 
+  function updateMyInventory(ingId, newVal) {
+    const ev = getActiveEvent();
+    const key = getMyContribKey();
+    if (!ev.contributions) ev.contributions = {};
+    if (!ev.contributions[key]) ev.contributions[key] = {};
+    const clean = Math.max(0, Math.round(newVal * 4) / 4);
+    if (clean <= 0) {
+      delete ev.contributions[key][ingId];
+    } else {
+      ev.contributions[key][ingId] = clean;
+    }
+    persist(true);
+    renderBarra();
     updateNavBadges();
   }
 
-  function updateInventory(ingId, newVal) {
-    const ev = getActiveEvent();
-    const clean = Math.max(0, Math.round(newVal * 4) / 4);
-    if (clean <= 0) {
-      delete ev.inventory[ingId];
-    } else {
-      ev.inventory[ingId] = clean;
-    }
-    persist();
-    renderBarra();
-  }
-
   /* ========================================================================
-     PESTAÑA 3: ¿QUÉ PUEDO HACER? (NEGRO = TENGO / ROJO = FALTA)
+     PESTAÑA 2: TRAGOS (RECETARIO + DISPONIBLES + PASO A PASO AL TOCAR)
      ======================================================================== */
-  function renderDisponibles() {
-    const evaluated = getAllRecipes().map(evaluateRecipeStock);
+  function renderTragos() {
+    const ev = getActiveEvent();
+    const allRecipes = getAllRecipes(ev);
+    const cats = Array.from(new Set([...DATA.RECIPE_CATEGORIES, ...allRecipes.map((r) => r.category)]));
+
+    document.getElementById('recipeCategoryPills').innerHTML = [
+      `<button type="button" class="filter-pill ${ui.recipeCategory === 'ALL' ? 'active' : ''}" data-rcat="ALL">Todos (${allRecipes.length})</button>`,
+      ...cats.map((c) => `<button type="button" class="filter-pill ${ui.recipeCategory === c ? 'active' : ''}" data-rcat="${escHtml(c)}">${escHtml(c)}</button>`)
+    ].join('');
+
+    const q = ui.recipeSearch.trim().toLowerCase();
+    const filtered = allRecipes.filter((r) => {
+      if (ui.recipeCategory !== 'ALL' && r.category !== ui.recipeCategory) return false;
+      if (!q) return true;
+      const ingNames = r.ingredients.map((i) => (getIngredientById(i.id, ev)?.name || i.id).toLowerCase()).join(' ');
+      return r.name.toLowerCase().includes(q) || r.category.toLowerCase().includes(q) || ingNames.includes(q);
+    });
+
+    const evaluated = filtered.map((r) => evaluateRecipeStock(r, ev));
     const ready = evaluated.filter((e) => e.canMake).sort((a, b) => b.maxServings - a.maxServings);
     const missing = evaluated.filter((e) => !e.canMake).sort((a, b) => a.missingCount - b.missingCount);
 
@@ -464,231 +560,136 @@
     document.getElementById('missingCountLabel').textContent = missing.length;
 
     const readyGrid = document.getElementById('readyRecipesGrid');
-    if (ready.length === 0) {
-      readyGrid.innerHTML = `
-        <div class="empty-state" style="grid-column: 1 / -1;">
-          Todavía no completás todos los ingredientes de ningún trago.<br/>
-          Cargá tus botellas en <strong>Mi Barra</strong> (o tocá <em>"Tengo básicos"</em>) y acá te van a aparecer los tragos listos para servir 🍸.
-        </div>`;
-    } else {
-      readyGrid.innerHTML = ready.map((evR) => renderAvailCard(evR)).join('');
-    }
+    readyGrid.innerHTML = ready.length === 0
+      ? `<div class="empty-state" style="grid-column: 1 / -1;">Todavía no completás un trago con lo cargado. Sumá botellas en <strong>Qué tenemos</strong> y acá te aparecen los listos para servir 🍸.</div>`
+      : ready.map((evR) => renderDrinkUnifiedCard(evR)).join('');
 
     const missingGrid = document.getElementById('missingRecipesGrid');
-    missingGrid.innerHTML = missing.map((evR) => renderAvailCard(evR)).join('');
+    missingGrid.innerHTML = missing.length === 0
+      ? `<div class="empty-state" style="grid-column: 1 / -1;">🎉 ¡Tenés ingredientes para hacer TODOS los tragos de esta lista!</div>`
+      : missing.map((evR) => renderDrinkUnifiedCard(evR)).join('');
   }
 
-  function renderAvailCard(evR) {
+  function renderDrinkUnifiedCard(evR) {
     const r = evR.recipe;
     const missingNames = evR.missingRequired.map((m) => m.name);
-    const shortMsg = evR.canMake
-      ? `¡Podés hacer hasta ${evR.maxServings} vaso${evR.maxServings === 1 ? '' : 's'}!`
+    const badgeMsg = evR.canMake
+      ? `Salen hasta ${evR.maxServings} vaso${evR.maxServings === 1 ? '' : 's'}`
       : (evR.missingCount === 1
-        ? `Solo te falta: ${missingNames[0]}`
-        : `Te faltan ${evR.missingCount} ingredientes`);
+        ? `Solo falta: ${missingNames[0]}`
+        : `Faltan ${evR.missingCount} ingredientes`);
 
     return `
-      <article class="avail-card ${evR.canMake ? 'ready' : 'almost'}">
+      <article class="avail-card drink-tap-card ${evR.canMake ? 'ready' : 'almost'}" data-open-drink="${escHtml(r.id)}">
         <div class="avail-head">
-          <div style="width:58px; flex-shrink:0;">${ART.renderDrinkArt(r.art, 56)}</div>
+          <div style="width:60px; flex-shrink:0; display:flex; justify-content:center;">${ART.renderDrinkArt(r.art, 58)}</div>
           <div style="flex:1; min-width:0;">
-            <h4 class="recipe-name" style="font-size:1.55rem; margin-bottom:4px;">${escHtml(r.name)}</h4>
+            <h4 class="recipe-name" style="font-size:1.6rem; margin-bottom:4px;">${escHtml(r.name)}</h4>
             <span class="avail-status-badge ${evR.canMake ? 'ready' : 'missing'}">
-              ${evR.canMake ? '✅' : '⚠️'} ${escHtml(shortMsg)}
+              ${evR.canMake ? '✅' : '⚠️'} ${escHtml(badgeMsg)}
             </span>
           </div>
         </div>
 
         <ul class="ing-checklist">
           ${evR.items.map((it) => {
-            const needStr = formatIngredientAmount(it.need, it.unit);
-            const haveStr = it.avail > 0 ? `tenés ${formatIngredientAmount(it.avail, it.unit)}` : 'no tenés';
-            const cls = it.haveEnough ? 'ing-have' : (it.optional ? 'ing-have' : 'ing-missing');
+            const cls = it.haveEnough || it.optional ? 'ing-have' : 'ing-missing';
             return `
               <li class="${cls}">
-                <span>
-                  ${it.haveEnough ? '✓' : (it.optional ? '○' : '✕')}
-                  ${escHtml(it.name)}
-                  ${it.optional ? '<small>(opcional)</small>' : ''}
-                </span>
-                <span class="ing-qty-pill">
-                  Necesitás <strong>${escHtml(needStr)}</strong> · ${escHtml(haveStr)}
-                </span>
+                <span>${it.haveEnough ? '✓' : (it.optional ? '○' : '✕')} ${escHtml(it.name)} ${it.optional ? '<small>(opc.)</small>' : ''}</span>
+                <span class="ing-qty-pill"><strong>${escHtml(formatIngredientAmount(it.need, it.unit))}</strong> · ${it.avail > 0 ? `hay ${escHtml(formatIngredientAmount(it.avail, it.unit))}` : 'falta'}</span>
               </li>
             `;
           }).join('')}
         </ul>
 
         <div class="recipe-card-actions" style="margin-top:auto;">
-          <button type="button" class="btn btn-primary btn-sm" data-prep-recipe="${escHtml(r.id)}">🫗 Preparar paso a paso</button>
+          <button type="button" class="btn btn-primary btn-sm" data-open-drink="${escHtml(r.id)}">🫗 Ver paso a paso</button>
           ${!evR.canMake
-            ? `<button type="button" class="btn btn-accent btn-sm" data-add-missing-shop="${escHtml(r.id)}">🛒 Mandar faltantes a Compras</button>`
-            : `<button type="button" class="btn btn-outline btn-sm" data-plan-add="${escHtml(r.id)}">＋ Sumar al plan</button>`}
+            ? `<button type="button" class="btn btn-accent btn-sm" data-add-missing-shop="${escHtml(r.id)}">🛒 Pedir faltantes</button>`
+            : ''}
         </div>
       </article>
     `;
   }
 
   /* ========================================================================
-     PESTAÑA 4: PASO A PASO INTERACTIVO (TRAGO -> RECIPIENTE -> PASOS)
+     CAPA 2 MODAL: PASO A PASO DIRECTO AL TOCAR UN TRAGO
      ======================================================================== */
-  function startWizardForRecipe(recipeId) {
-    ui.wizard.recipeId = recipeId;
-    ui.wizard.step = 2;
-    ui.wizard.qty = 1;
-    ui.wizard.checkedSteps = {};
-    switchTab('preparar');
+  function openDrinkDetail(recipeId) {
+    ui.detail.recipeId = recipeId;
+    ui.detail.qty = 1;
+    ui.detail.checkedSteps = {};
+    renderDrinkDetailModal();
+    openModal('modalDrinkDetail');
   }
 
-  function renderWizard() {
-    const { step, recipeId, vesselId, qty } = ui.wizard;
-    [1, 2, 3].forEach((n) => {
-      const pill = document.getElementById(`wizPill${n}`);
-      pill.classList.remove('active', 'done');
-      if (n < step) pill.classList.add('done');
-      if (n === step) pill.classList.add('active');
-    });
+  function renderDrinkDetailModal() {
+    const recipe = getRecipeById(ui.detail.recipeId);
+    if (!recipe) return;
+    const vessel = DATA.VESSELS.find((v) => v.id === ui.detail.vesselId) || DATA.VESSELS[1];
+    const totalFactor = vessel.factor * ui.detail.qty;
 
-    const box = document.getElementById('wizardContent');
+    document.getElementById('drinkDetailTitle').textContent = recipe.name;
 
-    if (step === 1) {
-      let recipes = getAllRecipes();
-      if (ui.wizard.filterOnlyReady) {
-        recipes = recipes.filter((r) => evaluateRecipeStock(r).canMake);
-      }
-      box.innerHTML = `
-        <div class="section-header-bar" style="margin-bottom:12px;">
-          <h3 style="margin:0; color:var(--ink-primary);">Paso 1: ¿Qué cóctel querés preparar?</h3>
-          <button type="button" class="filter-pill ${ui.wizard.filterOnlyReady ? 'active' : ''}" id="btnWizToggleReady">
-            ${ui.wizard.filterOnlyReady ? '✅ Mostrando solo los que tengo' : '✨ Filtrar solo los que tengo'}
-          </button>
-        </div>
-        ${recipes.length === 0
-          ? `<div class="empty-state">No hay tragos completos en tu barra todavía. Desactivá el filtro para ver todas las recetas.</div>`
-          : `<div class="drink-picker-grid">
-              ${recipes.map((r) => {
-                const ok = evaluateRecipeStock(r).canMake;
-                return `
-                  <button type="button" class="drink-pick-btn ${r.id === recipeId ? 'selected' : ''}" data-wiz-pick-recipe="${escHtml(r.id)}">
-                    ${ART.renderDrinkArt(r.art, 56)}
-                    <span class="pick-name">${escHtml(r.name)}</span>
-                    <span style="font-size:0.72rem; color:${ok ? 'var(--ok-color)' : 'var(--ink-muted)'}; font-weight:700;">
-                      ${ok ? '✓ Tenés todo' : r.category}
-                    </span>
-                  </button>
-                `;
-              }).join('')}
-            </div>`}
-      `;
-      return;
-    }
-
-    const recipe = getRecipeById(recipeId) || getAllRecipes()[0];
-    if (!recipe) {
-      ui.wizard.step = 1;
-      renderWizard();
-      return;
-    }
-
-    if (step === 2) {
-      box.innerHTML = `
-        <div style="display:flex; align-items:center; gap:12px; margin-bottom:16px; flex-wrap:wrap;">
-          ${ART.renderDrinkArt(recipe.art, 58)}
-          <div style="flex:1;">
-            <div style="font-size:0.76rem; font-weight:700; color:var(--ink-muted); text-transform:uppercase;">Trago elegido</div>
-            <h3 class="recipe-name" style="margin:0; font-size:1.85rem;">${escHtml(recipe.name)}</h3>
-          </div>
-          <button type="button" class="btn btn-outline btn-sm" id="btnWizBack1">← Cambiar trago</button>
-        </div>
-
-        <h4 style="margin:0 0 6px; color:var(--ink-primary);">Paso 2: ¿En qué vaso o jarra lo vas a preparar?</h4>
-        <p class="section-lead" style="margin-top:0;">Calculamos automáticamente los mililitros y proporciones exactas.</p>
-
-        <div class="vessel-grid">
-          ${DATA.VESSELS.map((v) => `
-            <button type="button" class="vessel-card ${v.id === vesselId ? 'selected' : ''}" data-wiz-vessel="${v.id}">
-              <span class="vessel-icon">${v.icon}</span>
-              <span class="vessel-title">${escHtml(v.name)}</span>
-              <span class="vessel-sub"><strong>${escHtml(v.capacity)}</strong></span>
-              <span class="vessel-sub">${escHtml(v.note)}</span>
-            </button>
-          `).join('')}
-        </div>
-
-        <div class="plan-row" style="margin-bottom:16px;">
-          <div>
-            <strong>¿Cuántos vasos / jarras querés hacer ahora?</strong>
-            <div class="helper-note">Si hacés 2 jarras o 3 vasos a la vez, te sumamos todo.</div>
-          </div>
-          <div class="plan-controls">
-            <button type="button" class="stepper-btn" id="btnWizQtyMinus">−</button>
-            <strong style="min-width:36px; text-align:center; font-size:1.1rem;">${qty}</strong>
-            <button type="button" class="stepper-btn" id="btnWizQtyPlus">＋</button>
-          </div>
-        </div>
-
-        <button type="button" class="btn btn-accent" id="btnWizGoStep3" style="width:100%; font-size:1rem;">
-          Ver ingredientes y paso a paso →
-        </button>
-      `;
-      return;
-    }
-
-    // PASO 3: MEDIDAS ESCALADAS + PASOS TILDABLES
-    const vessel = DATA.VESSELS.find((v) => v.id === vesselId) || DATA.VESSELS[1];
-    const totalFactor = vessel.factor * qty;
     const rawSteps = vessel.isPitcher
       ? (recipe.stepsPitcher && recipe.stepsPitcher.length ? recipe.stepsPitcher : recipe.stepsGlass)
       : (recipe.stepsGlass || []);
 
-    // Reemplazar placeholders {gin}, {tonica}, etc. por cantidades escaladas reales
-    const formattedSteps = rawSteps.map((st) => {
-      return st.replace(/\{([a-z0-9_]+)\}/gi, (_, key) => {
+    const formattedSteps = rawSteps.map((st) =>
+      st.replace(/\{([a-z0-9_]+)\}/gi, (_, key) => {
         const req = recipe.ingredients.find((i) => i.id === key);
-        if (!req) return key;
-        return formatIngredientAmount(req.amount * totalFactor, req.unit);
-      });
-    });
+        return req ? formatIngredientAmount(req.amount * totalFactor, req.unit) : key;
+      })
+    );
 
-    box.innerHTML = `
-      <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:14px;">
-        <div style="display:flex; align-items:center; gap:12px;">
-          ${ART.renderDrinkArt(recipe.art, 60)}
-          <div>
-            <h3 class="recipe-name" style="margin:0; font-size:1.85rem;">${escHtml(recipe.name)}</h3>
-            <div style="font-size:0.86rem; font-weight:700; color:var(--ink-primary);">
-              ${vessel.icon} ${qty} × ${escHtml(vessel.name)} (${escHtml(vessel.capacity)})
-            </div>
-          </div>
-        </div>
-        <div style="display:flex; gap:8px;">
-          <button type="button" class="btn btn-outline btn-sm" id="btnWizBack2">← Cambiar vaso/jarra</button>
-          <button type="button" class="btn btn-outline btn-sm" id="btnWizBack1">Otro trago</button>
+    document.getElementById('drinkDetailBody').innerHTML = `
+      <div style="display:flex; align-items:center; gap:14px; margin-bottom:14px;">
+        ${ART.renderDrinkArt(recipe.art, 64)}
+        <p class="recipe-note" style="margin:0; font-size:1.25rem;">${escHtml(recipe.note)}</p>
+      </div>
+
+      <div class="form-label">1. ¿En qué vaso o jarra lo preparás?</div>
+      <div class="vessel-grid" style="margin:6px 0 12px;">
+        ${DATA.VESSELS.map((v) => `
+          <button type="button" class="vessel-card ${v.id === vessel.id ? 'selected' : ''}" data-detail-vessel="${v.id}" style="padding:10px 6px;">
+            <span class="vessel-icon" style="font-size:1.4rem;">${v.icon}</span>
+            <span class="vessel-title" style="font-size:0.82rem;">${escHtml(v.name)}</span>
+            <span class="vessel-sub">${escHtml(v.capacity)}</span>
+          </button>
+        `).join('')}
+      </div>
+
+      <div class="plan-row" style="margin-bottom:14px;">
+        <strong>Cantidad de ${vessel.isPitcher ? 'jarras' : 'vasos'}:</strong>
+        <div class="plan-controls" style="width:auto;">
+          <button type="button" class="stepper-btn" id="btnDetailQtyMinus">−</button>
+          <strong style="min-width:34px; text-align:center; font-size:1.1rem;">${ui.detail.qty}</strong>
+          <button type="button" class="stepper-btn" id="btnDetailQtyPlus">＋</button>
         </div>
       </div>
 
       <div class="scaled-measures-box">
-        <strong style="color:var(--ink-primary);">📋 Lo que necesitás tener a mano:</strong>
+        <strong style="color:var(--ink-primary);">📋 Medidas para ${ui.detail.qty} × ${escHtml(vessel.name)}:</strong>
         <div class="scaled-measures-grid">
           ${recipe.ingredients.map((req) => {
             const ing = getIngredientById(req.id);
-            const scaled = req.amount * totalFactor;
             return `
               <div class="scaled-ing-chip">
                 <span>${escHtml(ing ? ing.name : req.id)}</span>
-                <strong style="color:var(--ink-accent);">${escHtml(formatIngredientAmount(scaled, req.unit))}</strong>
+                <strong style="color:var(--ink-accent);">${escHtml(formatIngredientAmount(req.amount * totalFactor, req.unit))}</strong>
               </div>
             `;
           }).join('')}
         </div>
       </div>
 
-      <h4 style="margin:0 0 8px; color:var(--ink-primary);">Tocá cada paso para ir tildándolo:</h4>
+      <div class="form-label">2. Paso a paso (tocá para tildar):</div>
       <div class="step-list">
         ${formattedSteps.map((text, idx) => {
-          const checked = Boolean(ui.wizard.checkedSteps[idx]);
+          const checked = Boolean(ui.detail.checkedSteps[idx]);
           return `
-            <div class="step-item ${checked ? 'checked' : ''}" data-wiz-toggle-step="${idx}">
+            <div class="step-item ${checked ? 'checked' : ''}" data-detail-step="${idx}">
               <div class="step-num">${checked ? '✓' : idx + 1}</div>
               <div class="step-text">${escHtml(text)}</div>
             </div>
@@ -696,65 +697,24 @@
         }).join('')}
       </div>
 
-      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:16px;">
-        <button type="button" class="btn btn-primary" id="btnWizDeductStock" style="flex:1;">
-          ✅ ¡Trago listo! Descontar de Mi Barra
-        </button>
-        <button type="button" class="btn btn-outline" id="btnWizRestart">
-          Preparar otro trago
-        </button>
-      </div>
+      <button type="button" class="btn btn-primary" id="btnDetailDeduct" style="width:100%;">
+        ✅ ¡Listo! Descontar lo usado de mi barra
+      </button>
     `;
   }
 
   /* ========================================================================
-     PESTAÑA 5: PLANIFICADOR, LISTA GENERAL Y LISTAS POR INTEGRANTE
+     PESTAÑA 3: COMPRAS (LISTA SIMPLE + MI LISTA + POR INTEGRANTE + CALCULADOR)
      ======================================================================== */
-  function calculatePlanShoppingNeeds() {
-    const ev = getActiveEvent();
-    const totalsNeeded = {}; // { ingId: totalAmount }
-
-    Object.entries(ev.plan || {}).forEach(([recipeId, servings]) => {
-      if (servings <= 0) return;
-      const recipe = getRecipeById(recipeId);
-      if (!recipe) return;
-      recipe.ingredients.forEach((req) => {
-        if (req.optional) return;
-        totalsNeeded[req.id] = (totalsNeeded[req.id] || 0) + req.amount * servings;
-      });
-    });
-
-    const results = [];
-    Object.entries(totalsNeeded).forEach(([ingId, needed]) => {
-      const ing = getIngredientById(ingId);
-      if (!ing) return;
-      const have = getAvailableAmount(ingId);
-      const deficit = Math.max(0, needed - have);
-      const packsToBuy = deficit > 0 ? Math.ceil(deficit / ing.bottleSize) : 0;
-      results.push({
-        ingId,
-        ing,
-        needed,
-        have,
-        deficit,
-        packsToBuy
-      });
-    });
-
-    return results.sort((a, b) => b.packsToBuy - a.packsToBuy);
-  }
-
   function addItemToShoppingList({ ingId = null, name, qtyText, assignedTo = null }) {
     const ev = getActiveEvent();
-    // Evitar duplicados: si ya existe por ingId o nombre (no comprado), actualizar cantidad
     const existing = ev.shoppingList.find((it) =>
-      (ingId && it.ingId === ingId) ||
-      (!ingId && it.name.toLowerCase() === name.toLowerCase())
+      (ingId && it.ingId === ingId) || (!ingId && it.name.toLowerCase() === name.toLowerCase())
     );
     if (existing) {
       existing.qtyText = qtyText;
       if (assignedTo && !existing.assignedTo) existing.assignedTo = assignedTo;
-      return false; // actualizado, no duplicado
+      return false;
     }
     ev.shoppingList.push({
       id: STORAGE.uid('shop'),
@@ -768,149 +728,107 @@
   }
 
   function renderCompras() {
-    document.querySelectorAll('.subtab-btn').forEach((b) => {
-      b.classList.toggle('active', b.dataset.subtab === ui.comprasSubtab);
+    const ev = getActiveEvent();
+    const list = ev.shoppingList || [];
+    const members = ev.members || [];
+    const myId = state.currentUser ? state.currentUser.id : null;
+
+    const mineCount = myId ? list.filter((i) => i.assignedTo === myId).length : 0;
+    const unassignedCount = list.filter((i) => !i.assignedTo).length;
+
+    document.getElementById('shopCountAll').textContent = list.length;
+    document.getElementById('shopCountMine').textContent = mineCount;
+    document.getElementById('shopCountUnassigned').textContent = unassignedCount;
+
+    document.querySelectorAll('#shopFilterPills [data-shopfilter]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.shopfilter === ui.shopFilter);
     });
 
-    const box = document.getElementById('comprasSubtabContent');
-    if (ui.comprasSubtab === 'plan') renderSubtabPlan(box);
-    else if (ui.comprasSubtab === 'lista') renderSubtabLista(box);
-    else renderSubtabManada(box);
-    updateNavBadges();
-  }
+    const box = document.getElementById('shoppingContainer');
 
-  function renderSubtabPlan(box) {
-    const ev = getActiveEvent();
-    const allRecipes = getAllRecipes();
-    const needs = calculatePlanShoppingNeeds();
-    const toBuy = needs.filter((n) => n.packsToBuy > 0);
-    const totalServings = Object.values(ev.plan || {}).reduce((acc, v) => acc + (v || 0), 0);
+    if (ui.shopFilter === 'by_member') {
+      box.innerHTML = `
+        <div class="framed-paper" style="padding:14px; margin-bottom:14px;">
+          <form id="formAddMember" style="display:flex; gap:8px; flex-wrap:wrap;">
+            <input type="text" id="newMemberName" class="input-text" style="flex:1.5; min-width:140px;" placeholder="Sumar familiar (ej: Tía Ana, Papá...)" required />
+            <select id="newMemberPet" class="input-select" style="flex:1; min-width:130px;">
+              ${DATA.MANADA_PETS.map((p) => `<option value="${p.id}">Mascota: ${p.name}</option>`).join('')}
+            </select>
+            <button type="submit" class="btn btn-primary">＋ Sumar</button>
+          </form>
+        </div>
+        ${members.length === 0
+          ? `<div class="empty-state">Todavía no hay integrantes cargados. Sumá a tu familia arriba o elegí tu perfil.</div>`
+          : `<div class="member-cards-grid">
+              ${members.map((m) => {
+                const items = list.filter((i) => i.assignedTo === m.id);
+                const isMe = myId && myId === m.id;
+                return `
+                  <div class="member-card ${isMe ? 'is-me' : ''}">
+                    <div class="member-head">
+                      ${ART.renderPet(m.petId, ev.theme, 58)}
+                      <div style="flex:1; min-width:0;">
+                        <strong style="color:var(--ink-primary);">${escHtml(m.name)} ${isMe ? '<span class="recipe-tag">Sos vos</span>' : ''}</strong>
+                        <div class="helper-note">${items.length === 0 ? 'Nada asignado todavía' : `${items.filter((x) => x.bought).length}/${items.length} comprados`}</div>
+                      </div>
+                      <button type="button" class="btn btn-outline btn-sm" data-copy-member="${escHtml(m.id)}" title="Copiar su lista">📋</button>
+                    </div>
+                    ${items.length === 0
+                      ? `<div class="helper-note">Asignale algo desde la pestaña <strong>Todos</strong>.</div>`
+                      : `<ul class="ing-checklist">
+                          ${items.map((it) => `
+                            <li class="${it.bought ? 'ing-have' : ''}">
+                              <label style="display:flex; align-items:center; gap:8px; cursor:pointer; ${it.bought ? 'text-decoration:line-through; opacity:0.65;' : ''}">
+                                <input type="checkbox" class="shop-check" style="width:20px; height:20px;" data-shop-toggle="${escHtml(it.id)}" ${it.bought ? 'checked' : ''} />
+                                <span><strong>${escHtml(it.name)}</strong> <small>(${escHtml(it.qtyText || '1 u.')})</small></span>
+                              </label>
+                            </li>
+                          `).join('')}
+                        </ul>`}
+                  </div>
+                `;
+              }).join('')}
+            </div>`}
+      `;
+      return;
+    }
+
+    let visible = list;
+    if (ui.shopFilter === 'mine') visible = myId ? list.filter((i) => i.assignedTo === myId) : [];
+    if (ui.shopFilter === 'unassigned') visible = list.filter((i) => !i.assignedTo);
+
+    if (visible.length === 0) {
+      box.innerHTML = `<div class="empty-state">
+        ${ui.shopFilter === 'mine'
+          ? 'Todavía no te anotaste nada para llevar. Mirá en <strong>Todos</strong> y tocá <strong>"Lo llevo yo"</strong>.'
+          : 'No hay nada pendiente acá. Sumá ítems arriba o usá el botón <strong>🧮 Calcular por tragos y personas</strong>.'}
+      </div>`;
+      return;
+    }
 
     box.innerHTML = `
-      <div class="framed-paper" style="margin-bottom:18px; padding:18px;">
-        <div class="plan-row" style="margin-bottom:12px; background:var(--paper-bg);">
-          <div>
-            <strong style="color:var(--ink-primary);">👥 ¿Para cuántas personas es la reunión?</strong>
-            <div class="helper-note">Sugerencia: calculá unos 2 o 3 vasos por persona (~${(ev.planPeople || 8) * 2}–${(ev.planPeople || 8) * 3} vasos totales).</div>
-          </div>
-          <div class="plan-controls">
-            <button type="button" class="stepper-btn" id="btnPeopleMinus">−</button>
-            <strong style="min-width:44px; text-align:center; font-size:1.15rem;">${ev.planPeople || 8}</strong>
-            <button type="button" class="stepper-btn" id="btnPeoplePlus">＋</button>
-          </div>
-        </div>
-
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-          <span style="font-size:0.88rem; font-weight:700; color:var(--ink-accent);">
-            🍸 Llevás planificados: ${totalServings} vaso${totalServings === 1 ? '' : 's'} (${(totalServings / 6).toFixed(1).replace(/\.0$/, '')} ${totalServings === 6 ? 'jarra' : 'jarras'} x6)
-          </span>
-          ${totalServings > 0 ? `<button type="button" class="btn btn-outline btn-sm" id="btnClearPlan">Limpiar plan</button>` : ''}
-        </div>
+      <div style="display:flex; justify-content:flex-end; margin-bottom:10px;">
+        <button type="button" class="btn btn-outline btn-sm" id="btnCopyShopAll">📋 Copiar lista para WhatsApp</button>
       </div>
-
-      ${needs.length > 0 ? `
-        <div class="framed-paper" style="margin-bottom:20px; padding:18px; border-color:var(--ink-accent);">
-          <div class="section-header-bar" style="margin-bottom:10px;">
-            <div>
-              <h3 style="margin:0; color:var(--ink-accent);">🛍️ Qué tenés que comprar para este plan</h3>
-              <p class="section-lead" style="margin:2px 0 0;">Ya descontamos automáticamente lo que cargaste en <strong>Mi Barra</strong>.</p>
-            </div>
-            ${toBuy.length > 0
-              ? `<button type="button" class="btn btn-accent" id="btnPushPlanToShop">＋ Pasar ${toBuy.length} faltantes a Lista de Compras</button>`
-              : `<span class="avail-status-badge ready">✅ ¡Ya tenés todo en tu barra!</span>`}
-          </div>
-
-          <ul class="ing-checklist">
-            ${needs.map((n) => `
-              <li class="${n.packsToBuy === 0 ? 'ing-have' : 'ing-missing'}">
-                <span>
-                  ${n.packsToBuy === 0 ? '✓' : '🛒'} <strong>${escHtml(n.ing.name)}</strong>
-                  <small>(necesitás ${escHtml(formatIngredientAmount(n.needed, n.ing.unit))} · tenés ${escHtml(formatIngredientAmount(n.have, n.ing.unit))})</small>
-                </span>
-                <span class="ing-qty-pill">
-                  ${n.packsToBuy === 0
-                    ? 'Cubierto'
-                    : `Comprar <strong>${n.packsToBuy} × ${escHtml(n.ing.packLabel)}</strong>`}
-                </span>
-              </li>
-            `).join('')}
-          </ul>
-        </div>
-      ` : ''}
-
-      <h3 style="margin:0 0 10px; color:var(--ink-primary);">Elegí los tragos y cuántas porciones querés preparar:</h3>
-      ${allRecipes.map((r) => {
-        const count = Number(ev.plan[r.id]) || 0;
-        return `
-          <div class="plan-row" style="${count > 0 ? 'border-color:var(--ink-primary); background:color-mix(in srgb, var(--ok-bg) 25%, var(--paper-card));' : ''}">
-            <div style="display:flex; align-items:center; gap:10px; min-width:180px;">
-              ${ART.renderDrinkArt(r.art, 44)}
-              <div>
-                <div style="font-weight:700; color:var(--ink-text);">${escHtml(r.name)}</div>
-                <div class="helper-note" style="margin:0;">${count > 0 ? `${count} vaso${count === 1 ? '' : 's'} (${(count / 6).toFixed(1).replace(/\.0$/, '')} ${count === 6 ? 'jarra' : 'jarras'} x6)` : r.category}</div>
-              </div>
-            </div>
-            <div class="plan-controls">
-              <button type="button" class="stepper-btn" data-plan-delta="${escHtml(r.id)}" data-delta="-1">−1</button>
-              <strong style="min-width:34px; text-align:center;">${count}</strong>
-              <button type="button" class="stepper-btn" data-plan-delta="${escHtml(r.id)}" data-delta="1">＋1</button>
-              <button type="button" class="btn btn-outline btn-sm" data-plan-delta="${escHtml(r.id)}" data-delta="6" title="Sumar una jarra de 6 vasos">＋Jarra x6</button>
-            </div>
-          </div>
-        `;
-      }).join('')}
-    `;
-  }
-
-  function renderSubtabLista(box) {
-    const ev = getActiveEvent();
-    const members = ev.members || [];
-    const list = ev.shoppingList || [];
-    const pending = list.filter((i) => !i.bought).length;
-
-    box.innerHTML = `
-      <div class="framed-paper" style="padding:16px; margin-bottom:16px;">
-        <form id="formAddShopItem" style="display:flex; gap:8px; flex-wrap:wrap;">
-          <input type="text" id="newShopName" class="input-text" style="flex:2; min-width:160px;" placeholder="Agregar a la lista (ej: Hielo 3kg, Campari, Vasos, Carbón...)" required />
-          <input type="text" id="newShopQty" class="input-text" style="flex:1; min-width:110px;" placeholder="Cantidad (ej: 2 bolsas)" />
-          <select id="newShopAssign" class="input-select" style="flex:1; min-width:130px;">
-            <option value="">Sin asignar</option>
-            ${members.map((m) => `<option value="${escHtml(m.id)}" ${state.currentUser && state.currentUser.id === m.id ? 'selected' : ''}>Trae: ${escHtml(m.name)}</option>`).join('')}
-          </select>
-          <button type="submit" class="btn btn-accent">＋ Agregar</button>
-        </form>
-      </div>
-
-      <div class="section-header-bar" style="margin-bottom:10px;">
-        <div style="font-size:0.9rem; font-weight:700; color:var(--ink-primary);">
-          🛒 ${list.length} ítems en total · ${pending} pendientes
-        </div>
-        ${list.length > 0 ? `<button type="button" class="btn btn-outline btn-sm" id="btnCopyShopAll">📋 Copiar lista para WhatsApp</button>` : ''}
-      </div>
-
-      ${list.length === 0 ? `
-        <div class="empty-state">
-          La lista de compras está vacía.<br/>
-          Armá tu <strong>Plan de Tragos</strong> o agregá hielo, gaseosas y botellas arriba para repartirlas entre la familia.
-        </div>
-      ` : list.map((item) => {
+      ${visible.map((item) => {
         const assignedMember = members.find((m) => m.id === item.assignedTo);
+        const isMine = myId && item.assignedTo === myId;
         return `
           <div class="shopping-item ${item.bought ? 'bought' : ''}">
-            <input type="checkbox" class="shop-check" data-shop-toggle="${escHtml(item.id)}" ${item.bought ? 'checked' : ''} aria-label="Marcar como comprado" />
+            <input type="checkbox" class="shop-check" data-shop-toggle="${escHtml(item.id)}" ${item.bought ? 'checked' : ''} aria-label="Comprado" />
             <div class="shop-info">
               <div class="shop-title">${escHtml(item.name)}</div>
               <div class="shop-sub">${escHtml(item.qtyText || '1 unidad')}</div>
             </div>
             <div class="shop-assign-wrap">
-              ${assignedMember ? `<span style="display:inline-flex; align-items:center;">${ART.renderPet(assignedMember.petId, ev.theme, 28)}</span>` : ''}
-              <select class="assign-select" data-shop-assign="${escHtml(item.id)}" aria-label="Asignar a integrante">
+              ${assignedMember ? ART.renderPet(assignedMember.petId, ev.theme, 28) : ''}
+              ${!isMine
+                ? `<button type="button" class="btn btn-primary btn-sm" data-shop-claim="${escHtml(item.id)}">Lo llevo yo</button>`
+                : `<span class="avail-status-badge ready">✓ Lo llevás vos</span>`}
+              <select class="assign-select" data-shop-assign="${escHtml(item.id)}" aria-label="Asignar a">
                 <option value="">Sin asignar</option>
                 ${members.map((m) => `<option value="${escHtml(m.id)}" ${item.assignedTo === m.id ? 'selected' : ''}>${escHtml(m.name)}</option>`).join('')}
               </select>
-              ${state.currentUser && item.assignedTo !== state.currentUser.id
-                ? `<button type="button" class="btn btn-outline btn-sm" data-shop-claim="${escHtml(item.id)}">Lo traigo yo</button>`
-                : ''}
               <button type="button" class="btn btn-outline btn-sm" style="color:var(--missing-color);" data-shop-del="${escHtml(item.id)}" aria-label="Quitar">✕</button>
             </div>
           </div>
@@ -919,158 +837,183 @@
     `;
   }
 
-  function renderSubtabManada(box) {
+  /* ========================================================================
+     CAPA 2 MODAL: CALCULADOR DE COMPRAS POR TRAGOS Y PERSONAS
+     ======================================================================== */
+  function calculatePlanNeeds() {
     const ev = getActiveEvent();
-    const members = ev.members || [];
-    const list = ev.shoppingList || [];
-    const unassigned = list.filter((i) => !i.assignedTo);
+    const totals = {};
+    Object.entries(ev.plan || {}).forEach(([recipeId, servings]) => {
+      if (servings <= 0) return;
+      const r = getRecipeById(recipeId, ev);
+      if (!r) return;
+      r.ingredients.forEach((req) => {
+        if (req.optional) return;
+        totals[req.id] = (totals[req.id] || 0) + req.amount * servings;
+      });
+    });
+    return Object.entries(totals).map(([ingId, needed]) => {
+      const ing = getIngredientById(ingId, ev);
+      if (!ing) return null;
+      const have = getAvailableAmount(ingId, ev);
+      const deficit = Math.max(0, needed - have);
+      return { ing, needed, have, deficit, packsToBuy: deficit > 0 ? Math.ceil(deficit / ing.bottleSize) : 0 };
+    }).filter(Boolean).sort((a, b) => b.packsToBuy - a.packsToBuy);
+  }
 
-    box.innerHTML = `
-      <div class="framed-paper" style="padding:16px; margin-bottom:18px;">
-        <h4 style="margin:0 0 10px; color:var(--ink-primary);">🐾 Sumar integrante de la familia</h4>
-        <form id="formAddMember" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-          <input type="text" id="newMemberName" class="input-text" style="flex:1.5; min-width:150px;" placeholder="Nombre (ej: Papá, Tía Ana, Sofi...)" required />
-          <select id="newMemberPet" class="input-select" style="flex:1; min-width:140px;">
-            ${DATA.MANADA_PETS.map((p) => `<option value="${p.id}">Mascota: ${p.name}</option>`).join('')}
-          </select>
-          <button type="submit" class="btn btn-primary">＋ Sumar a la manada</button>
-        </form>
+  function renderPlannerModal() {
+    const ev = getActiveEvent();
+    const needs = calculatePlanNeeds();
+    const toBuy = needs.filter((n) => n.packsToBuy > 0);
+    const totalServings = Object.values(ev.plan || {}).reduce((a, b) => a + (b || 0), 0);
+
+    document.getElementById('plannerBody').innerHTML = `
+      <div class="plan-row" style="background:var(--paper-bg); margin-bottom:12px;">
+        <div>
+          <strong>👥 ¿Cuántas personas son?</strong>
+          <div class="helper-note">Calculá ~2 o 3 vasos por persona (${(ev.planPeople || 8) * 2}–${(ev.planPeople || 8) * 3} vasos).</div>
+        </div>
+        <div class="plan-controls" style="width:auto;">
+          <button type="button" class="stepper-btn" id="btnPeopleMinus">−</button>
+          <strong style="min-width:38px; text-align:center;">${ev.planPeople || 8}</strong>
+          <button type="button" class="stepper-btn" id="btnPeoplePlus">＋</button>
+        </div>
       </div>
 
-      ${unassigned.length > 0 ? `
-        <div class="avail-banner partial" style="margin-bottom:18px;">
-          <div>
-            <h3>⚠️ Hay ${unassigned.length} cosas sin asignar todavía</h3>
-            <p>${unassigned.map((u) => u.name).slice(0, 5).join(', ')}${unassigned.length > 5 ? '...' : ''}</p>
+      ${needs.length > 0 ? `
+        <div class="scaled-measures-box" style="margin-bottom:14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+            <strong>Llevás ${totalServings} vasos · ${toBuy.length} faltantes para comprar</strong>
+            ${toBuy.length > 0
+              ? `<button type="button" class="btn btn-accent btn-sm" id="btnPushPlanToShop">＋ Pasar faltantes a Compras</button>`
+              : `<span class="avail-status-badge ready">✅ ¡Ya tenés todo!</span>`}
           </div>
-          <button type="button" class="btn btn-outline btn-sm" id="btnGoAssignList">Ir a asignar →</button>
+          <ul class="ing-checklist">
+            ${needs.map((n) => `
+              <li class="${n.packsToBuy === 0 ? 'ing-have' : 'ing-missing'}">
+                <span>${n.packsToBuy === 0 ? '✓' : '🛒'} <strong>${escHtml(n.ing.name)}</strong></span>
+                <span class="ing-qty-pill">${n.packsToBuy === 0 ? 'Cubierto en barra' : `Comprar ${n.packsToBuy} × ${escHtml(n.ing.packLabel)}`}</span>
+              </li>
+            `).join('')}
+          </ul>
         </div>
       ` : ''}
 
-      ${members.length === 0 ? `
-        <div class="empty-state">
-          Todavía no hay integrantes cargados en este evento.<br/>
-          Sumá a tu familia arriba (o elegí tu perfil en el botón de arriba a la derecha) para repartir la lista de compras.
-        </div>
-      ` : `
-        <div class="member-cards-grid">
-          ${members.map((m) => {
-            const myItems = list.filter((it) => it.assignedTo === m.id);
-            const isMe = state.currentUser && state.currentUser.id === m.id;
-            return `
-              <div class="member-card ${isMe ? 'is-me' : ''}">
-                <div class="member-head">
-                  ${ART.renderPet(m.petId, ev.theme, 62)}
-                  <div style="flex:1; min-width:0;">
-                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                      <strong style="font-size:1.05rem; color:var(--ink-primary);">${escHtml(m.name)}</strong>
-                      ${isMe ? `<span class="recipe-tag">Sos vos</span>` : ''}
-                    </div>
-                    <div class="helper-note" style="margin:2px 0 0;">
-                      ${myItems.length === 0 ? 'Sin compras asignadas' : `${myItems.filter((x) => x.bought).length}/${myItems.length} comprados`}
-                    </div>
-                  </div>
-                  <button type="button" class="btn btn-outline btn-sm" data-copy-member="${escHtml(m.id)}" title="Copiar lista individual">📋</button>
+      <div style="max-height:42vh; overflow-y:auto;">
+        ${getAllRecipes(ev).map((r) => {
+          const count = Number(ev.plan[r.id]) || 0;
+          return `
+            <div class="plan-row" style="${count > 0 ? 'border-color:var(--ink-primary);' : ''}">
+              <div style="display:flex; align-items:center; gap:8px;">
+                ${ART.renderDrinkArt(r.art, 38)}
+                <div>
+                  <strong style="font-size:0.9rem;">${escHtml(r.name)}</strong>
+                  <div class="helper-note" style="margin:0;">${count > 0 ? `${count} vasos` : r.category}</div>
                 </div>
-
-                ${myItems.length === 0
-                  ? `<div style="font-size:0.84rem; color:var(--ink-muted); padding:8px; background:var(--paper-bg); border-radius:10px;">
-                      Todavía no tiene nada asignado. Asignale algo desde la <strong>Lista General</strong> o agregale abajo.
-                    </div>`
-                  : `<ul class="ing-checklist">
-                      ${myItems.map((it) => `
-                        <li class="${it.bought ? 'ing-have' : ''}" style="cursor:pointer;">
-                          <label style="display:flex; align-items:center; gap:8px; flex:1; cursor:pointer; ${it.bought ? 'text-decoration:line-through; opacity:0.7;' : ''}">
-                            <input type="checkbox" class="shop-check" style="width:20px; height:20px;" data-shop-toggle="${escHtml(it.id)}" ${it.bought ? 'checked' : ''} />
-                            <span><strong>${escHtml(it.name)}</strong> <small>(${escHtml(it.qtyText || '1 u.')})</small></span>
-                          </label>
-                        </li>
-                      `).join('')}
-                    </ul>`}
-
-                <form class="inline-member-add" data-member-quick-add="${escHtml(m.id)}" style="display:flex; gap:6px; margin-top:auto;">
-                  <input type="text" class="input-text" style="min-height:36px; padding:6px 10px; font-size:0.82rem;" placeholder="Sumar ítem a ${escHtml(m.name)}..." required />
-                  <button type="submit" class="btn btn-outline btn-sm">＋</button>
-                </form>
               </div>
-            `;
-          }).join('')}
-        </div>
-      `}
+              <div class="plan-controls" style="width:auto;">
+                <button type="button" class="stepper-btn" data-plan-delta="${escHtml(r.id)}" data-delta="-1">−1</button>
+                <strong style="min-width:26px; text-align:center;">${count}</strong>
+                <button type="button" class="stepper-btn" data-plan-delta="${escHtml(r.id)}" data-delta="1">＋1</button>
+                <button type="button" class="btn btn-outline btn-sm" data-plan-delta="${escHtml(r.id)}" data-delta="6">+Jarra x6</button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
     `;
   }
 
   /* ========================================================================
-     MODALES: PERFIL, AGREGAR TRAGO, AGREGAR BOTELLA, EVENTOS, COMPARTIR, BORRAR
+     MODALES DE PERFIL, FIESTAS, INVITAR, AJUSTES, AGREGAR
      ======================================================================== */
-  function openModal(id) {
-    document.getElementById(id).classList.add('open');
-  }
-
-  function closeModal(id) {
-    document.getElementById(id).classList.remove('open');
-  }
+  function openModal(id) { document.getElementById(id).classList.add('open'); }
+  function closeModal(id) { document.getElementById(id).classList.remove('open'); }
 
   function openProfileModal() {
     const ev = getActiveEvent();
-    const petGrid = document.getElementById('profilePetGrid');
     if (state.currentUser) {
       document.getElementById('profileNameInput').value = state.currentUser.name;
       ui.selectedProfilePet = state.currentUser.petId;
     }
+    document.getElementById('profilePetGrid').innerHTML = DATA.MANADA_PETS.map((p) => `
+      <button type="button" class="pet-card selectable ${ui.selectedProfilePet === p.id ? 'selected' : ''}" data-pick-pet="${p.id}">
+        ${ART.renderPet(p.id, ev.theme, 62)}
+        <span class="pet-name" style="font-size:1.15rem;">${p.name}</span>
+      </button>
+    `).join('');
 
-    const renderPetGrid = () => {
-      petGrid.innerHTML = DATA.MANADA_PETS.map((p) => `
-        <button type="button" class="pet-card selectable ${ui.selectedProfilePet === p.id ? 'selected' : ''}" data-pick-pet="${p.id}">
-          ${ART.renderPet(p.id, ev.theme, 66)}
-          <span class="pet-name" style="font-size:1.25rem;">${p.name}</span>
-        </button>
-      `).join('');
-    };
-    renderPetGrid();
-
-    // Mostrar miembros existentes del evento para entrar en 1 toque
-    const existingWrap = document.getElementById('existingMembersPickWrap');
     const members = ev.members || [];
-    if (members.length > 0) {
-      existingWrap.innerHTML = `
-        <div class="form-label">O tocá tu nombre si ya estás en este evento:</div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          ${members.map((m) => `
-            <button type="button" class="profile-chip" data-quick-login="${escHtml(m.id)}">
-              <span class="mini-pet">${ART.renderPet(m.petId, ev.theme, 28)}</span>
-              <span>${escHtml(m.name)}</span>
-            </button>
-          `).join('')}
-        </div>
-      `;
-    } else {
-      existingWrap.innerHTML = '';
-    }
-
+    document.getElementById('existingMembersPickWrap').innerHTML = members.length > 0
+      ? `<div class="form-label">O tocá tu nombre si ya estás en la fiesta:</div>
+         <div style="display:flex; gap:6px; flex-wrap:wrap;">
+           ${members.map((m) => `
+             <button type="button" class="profile-chip" data-quick-login="${escHtml(m.id)}">
+               <span class="mini-pet">${ART.renderPet(m.petId, ev.theme, 26)}</span>
+               <span>${escHtml(m.name)}</span>
+             </button>
+           `).join('')}
+         </div>`
+      : '';
     openModal('modalProfile');
   }
 
+  function openNewEventModal() {
+    document.getElementById('newEventTheme').innerHTML = Object.values(DATA.THEMES)
+      .map((t) => `<option value="${t.id}">${t.emoji} ${t.label} — ${t.petOutfitDesc}</option>`)
+      .join('');
+    document.getElementById('newEventName').value = '';
+    document.getElementById('newEventCode').value = '';
+    openModal('modalNewEvent');
+  }
+
+  function openJoinCodeModal() {
+    document.getElementById('joinCodeInput').value = '';
+    document.getElementById('joinCodeHint').textContent = STORAGE.isCloudEnabled()
+      ? '🟢 Conectado en vivo: buscá cualquier código que haya creado tu familia.'
+      : '💡 Cuando conectemos Supabase en vivo, cualquier familiar podrá buscar tu código desde su celular.';
+    openModal('modalJoinCode');
+  }
+
+  async function openShareModal() {
+    const ev = getActiveEvent();
+    document.getElementById('shareCodeBig').textContent = ev.code;
+    const url = await STORAGE.buildShareUrl(ev);
+    document.getElementById('shareLinkField').value = url;
+
+    const live = STORAGE.isCloudEnabled();
+    document.getElementById('shareDescText').textContent = live
+      ? `Quien entre con este link o código se une EN VIVO a "${ev.name}" para ver qué botellas hay y aportar las suyas.`
+      : `Mandá este link por WhatsApp para compartir "${ev.name}" con tu familia.`;
+
+    const waMsg = encodeURIComponent(`¡Hola familia! 🥂 Unite a "${ev.name}" para ver qué botellas tenemos y anotar qué traés (Código: ${ev.code}):\n${url}`);
+    document.getElementById('btnShareWhatsApp').href = `https://wa.me/?text=${waMsg}`;
+    openModal('modalShare');
+  }
+
+  function openSettingsModal() {
+    const ev = getActiveEvent();
+    document.getElementById('settingsThemeRow').innerHTML = Object.values(DATA.THEMES).map((t) => `
+      <button type="button" class="theme-chip ${t.id === ev.theme ? 'active' : ''}" data-set-theme="${t.id}">
+        <span>${t.emoji}</span> ${t.label}
+      </button>
+    `).join('');
+    openModal('modalSettings');
+  }
+
   function openAddRecipeModal() {
-    const catSel = document.getElementById('newRecipeCategory');
-    catSel.innerHTML = DATA.RECIPE_CATEGORIES.map((c) => `<option value="${escHtml(c)}">${escHtml(c)}</option>`).join('');
-
-    const artPicker = document.getElementById('recipeArtPicker');
-    const renderArtPicker = () => {
-      artPicker.innerHTML = ART.DRINK_ART_CATALOG.map((a) => `
-        <button type="button" class="art-pick-option ${ui.selectedRecipeArt === a.id ? 'selected' : ''}" data-pick-recipe-art="${a.id}">
-          ${ART.renderDrinkArt(a.id, 42)}
-          <span>${escHtml(a.label.split(' ')[0])}</span>
-        </button>
-      `).join('');
-    };
-    renderArtPicker();
-
-    const ingsList = document.getElementById('newRecipeIngsList');
-    ingsList.innerHTML = '';
+    document.getElementById('newRecipeCategory').innerHTML = DATA.RECIPE_CATEGORIES
+      .map((c) => `<option value="${escHtml(c)}">${escHtml(c)}</option>`).join('');
+    document.getElementById('recipeArtPicker').innerHTML = ART.DRINK_ART_CATALOG.map((a) => `
+      <button type="button" class="art-pick-option ${ui.selectedRecipeArt === a.id ? 'selected' : ''}" data-pick-recipe-art="${a.id}">
+        ${ART.renderDrinkArt(a.id, 40)}
+        <span>${escHtml(a.label)}</span>
+      </button>
+    `).join('');
+    const list = document.getElementById('newRecipeIngsList');
+    list.innerHTML = '';
     addRecipeIngRow();
     addRecipeIngRow();
-
     document.getElementById('newRecipeName').value = '';
     document.getElementById('newRecipeNote').value = '';
     document.getElementById('newRecipeSteps').value = '';
@@ -1078,32 +1021,30 @@
   }
 
   function addRecipeIngRow() {
-    const ingsList = document.getElementById('newRecipeIngsList');
-    const allIngs = getAllIngredients();
+    const list = document.getElementById('newRecipeIngsList');
     const row = document.createElement('div');
     row.className = 'inline-ing-row';
     row.innerHTML = `
-      <select class="input-select r-ing-id" style="min-height:38px; padding:6px 8px; font-size:0.84rem;">
-        ${allIngs.map((i) => `<option value="${escHtml(i.id)}">${escHtml(i.name)}</option>`).join('')}
+      <select class="input-select r-ing-id" style="min-height:38px; padding:6px;">
+        ${getAllIngredients().map((i) => `<option value="${escHtml(i.id)}">${escHtml(i.name)}</option>`).join('')}
       </select>
-      <input type="number" class="input-text r-ing-amt" style="min-height:38px; padding:6px 8px; font-size:0.84rem;" value="50" min="0.25" step="any" required />
-      <select class="input-select r-ing-unit" style="min-height:38px; padding:6px 6px; font-size:0.82rem;">
+      <input type="number" class="input-text r-ing-amt" style="min-height:38px; padding:6px;" value="50" min="0.25" step="any" required />
+      <select class="input-select r-ing-unit" style="min-height:38px; padding:6px;">
         <option value="ml">ml</option>
         <option value="u">u.</option>
         <option value="hojas">hojas</option>
         <option value="cditas">cditas</option>
         <option value="porc">porc</option>
       </select>
-      <button type="button" class="btn btn-outline btn-sm" style="min-height:38px; padding:0;" onclick="this.parentElement.remove()">✕</button>
+      <button type="button" class="btn btn-outline btn-sm" style="min-height:38px;" onclick="this.parentElement.remove()">✕</button>
     `;
-    ingsList.appendChild(row);
+    list.appendChild(row);
   }
 
   function openAddBottleModal() {
-    const picker = document.getElementById('bottleArtPicker');
-    picker.innerHTML = ART.BOTTLE_ART_CATALOG.map((b) => `
+    document.getElementById('bottleArtPicker').innerHTML = ART.BOTTLE_ART_CATALOG.map((b) => `
       <button type="button" class="art-pick-option ${ui.selectedBottleArt === b.id ? 'selected' : ''}" data-pick-bottle-art="${b.id}">
-        ${ART.renderBottleArt(b.id, 0.85, 38)}
+        ${ART.renderBottleArt(b.id, 0.85, 36)}
         <span style="text-align:center;">${escHtml(b.label.split('(')[0].trim())}</span>
       </button>
     `).join('');
@@ -1112,133 +1053,51 @@
     openModal('modalAddBottle');
   }
 
-  function openEventsModal() {
-    const evList = document.getElementById('savedEventsList');
-    evList.innerHTML = state.events.map((ev) => {
-      const theme = DATA.THEMES[ev.theme] || DATA.THEMES.navidad;
-      const isCurrent = ev.id === state.activeEventId;
-      const bottlesCount = Object.values(ev.inventory || {}).filter((v) => v > 0).length;
-      const shopCount = (ev.shoppingList || []).length;
-      return `
-        <div class="event-item-card ${isCurrent ? 'current' : ''}">
-          <div>
-            <div style="font-weight:700; color:var(--ink-primary);">
-              ${theme.emoji} ${escHtml(ev.name)} ${isCurrent ? '<span class="recipe-tag">Abierta</span>' : ''}
-            </div>
-            <div class="helper-note" style="margin:2px 0 0;">
-              Tema: ${theme.label} · ${bottlesCount} botellas · ${shopCount} ítems compras · ${(ev.members || []).length} integrantes
-            </div>
-          </div>
-          <div style="display:flex; gap:6px;">
-            ${!isCurrent ? `<button type="button" class="btn btn-primary btn-sm" data-switch-event="${escHtml(ev.id)}">Abrir</button>` : ''}
-            <button type="button" class="btn btn-outline btn-sm" data-dup-event="${escHtml(ev.id)}" title="Duplicar">📄</button>
-            ${state.events.length > 1 ? `<button type="button" class="btn btn-outline btn-sm" style="color:var(--missing-color);" data-del-event="${escHtml(ev.id)}" title="Eliminar">🗑️</button>` : ''}
-          </div>
-        </div>
-      `;
-    }).join('');
-
-    const sel = document.getElementById('newEventTheme');
-    sel.innerHTML = Object.values(DATA.THEMES).map((t) =>
-      `<option value="${t.id}">${t.emoji} ${t.label} — ${t.petOutfitDesc}</option>`
-    ).join('');
-    document.getElementById('newEventName').value = '';
-    openModal('modalEvents');
-  }
-
-  async function openShareModal() {
-    const ev = getActiveEvent();
-    const theme = DATA.THEMES[ev.theme] || DATA.THEMES.navidad;
-    document.getElementById('shareEventNameLabel').textContent = `${theme.emoji} ${ev.name}`;
-    const url = await STORAGE.buildShareUrl(ev);
-    const field = document.getElementById('shareLinkField');
-    field.value = url;
-
-    const waText = encodeURIComponent(`¡Hola familia! 🥂 Armé el recetario y la lista de tragos para ${ev.name}. Entrá desde este link para ver las recetas y anotar qué traés:\n${url}`);
-    document.getElementById('btnShareWhatsApp').href = `https://wa.me/?text=${waText}`;
-
-    const hint = document.getElementById('shareLocalHint');
-    if (window.location.protocol === 'file:') {
-      hint.innerHTML = '💡 <strong>Tip para compartir con tu familia:</strong> Estás viendo el archivo local. Subí esta carpeta gratis a <strong>Netlify Drop</strong> (app.netlify.com/drop) o <strong>GitHub Pages</strong> y este botón generará automáticamente tu link público para WhatsApp.';
-    } else {
-      hint.textContent = '¡Listo! Cualquier persona con este link puede abrir exactamente esta festividad desde el celular o la compu.';
-    }
-
-    openModal('modalShare');
-  }
-
-  function openClearModal() {
-    const ev = getActiveEvent();
-    document.getElementById('clearCurrentName').textContent = ev.name;
-    openModal('modalClear');
-  }
-
-  /* ---------- RENDER COMPLETO ---------- */
-  function renderAll() {
-    applyTheme();
-    updateNavBadges();
-    renderRecetario();
-    renderBarra();
-    renderDisponibles();
-    renderWizard();
-    renderCompras();
-  }
-
   /* ========================================================================
-     EVENT LISTENERS GLOBALES (DELEGACIÓN LIMPIA)
+     EVENT LISTENERS
      ======================================================================== */
   function bindEvents() {
-    // Navegación principal (desktop + mobile)
-    document.querySelectorAll('.nav-tab').forEach((btn) => {
-      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
-    });
+    document.querySelectorAll('.nav-tab').forEach((btn) =>
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab))
+    );
+    document.querySelectorAll('[data-close-modal]').forEach((btn) =>
+      btn.addEventListener('click', () => closeModal(btn.dataset.closeModal))
+    );
+    document.querySelectorAll('.modal-backdrop').forEach((bg) =>
+      bg.addEventListener('click', (e) => { if (e.target === bg) bg.classList.remove('open'); })
+    );
 
-    // Cerrar modales
-    document.querySelectorAll('[data-close-modal]').forEach((btn) => {
-      btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
-    });
-    document.querySelectorAll('.modal-backdrop').forEach((bg) => {
-      bg.addEventListener('click', (e) => {
-        if (e.target === bg) bg.classList.remove('open');
-      });
-    });
-
-    // Botones del header
+    document.getElementById('btnBackHome').addEventListener('click', openHomeView);
     document.getElementById('btnOpenProfile').addEventListener('click', openProfileModal);
-    document.getElementById('btnOpenEvents').addEventListener('click', openEventsModal);
-    document.getElementById('btnOpenEventsTop').addEventListener('click', openEventsModal);
+    document.getElementById('btnOpenNewEvent').addEventListener('click', openNewEventModal);
+    document.getElementById('btnOpenJoinCode').addEventListener('click', openJoinCodeModal);
     document.getElementById('btnShareLink').addEventListener('click', openShareModal);
-    document.getElementById('btnOpenClear').addEventListener('click', openClearModal);
-
-    // Botones de acciones de pestañas
-    document.getElementById('btnAddRecipe').addEventListener('click', openAddRecipeModal);
+    document.getElementById('btnOpenSettings').addEventListener('click', openSettingsModal);
     document.getElementById('btnAddBottle').addEventListener('click', openAddBottleModal);
+    document.getElementById('btnAddRecipe').addEventListener('click', openAddRecipeModal);
     document.getElementById('btnAddRecipeIngRow').addEventListener('click', addRecipeIngRow);
-    document.getElementById('btnGoAvailable').addEventListener('click', () => switchTab('disponibles'));
-    document.getElementById('btnBackToBar').addEventListener('click', () => switchTab('barra'));
+    document.getElementById('btnGoTragos').addEventListener('click', () => switchTab('tragos'));
+    document.getElementById('btnOpenPlanner').addEventListener('click', () => {
+      renderPlannerModal();
+      openModal('modalPlanner');
+    });
 
     document.getElementById('btnQuickBasics').addEventListener('click', () => {
-      const ev = getActiveEvent();
-      ev.inventory.hielo = Math.max(ev.inventory.hielo || 0, 1);
-      ev.inventory.azucar = Math.max(ev.inventory.azucar || 0, 1);
-      ev.inventory.limon = Math.max(ev.inventory.limon || 0, 1);
-      ev.inventory.soda = Math.max(ev.inventory.soda || 0, 1);
-      persist();
-      renderBarra();
-      showToast('🧊 Sumamos hielo, azúcar, limones y soda a Mi Barra');
+      ['hielo', 'azucar', 'limon', 'soda'].forEach((id) => {
+        if (getMyBottles(id) < 1) updateMyInventory(id, 1);
+      });
+      showToast('🧊 Sumamos hielo, azúcar, limones y soda a tu aporte');
     });
 
-    // Buscadores
-    document.getElementById('recipeSearchInput').addEventListener('input', (e) => {
-      ui.recipeSearch = e.target.value;
-      renderRecetario();
-    });
     document.getElementById('barSearchInput').addEventListener('input', (e) => {
       ui.barSearch = e.target.value;
       renderBarra();
     });
+    document.getElementById('recipeSearchInput').addEventListener('input', (e) => {
+      ui.recipeSearch = e.target.value;
+      renderTragos();
+    });
 
-    // Pills de Mi Barra
     document.getElementById('barCategoryPills').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-barcat]');
       if (!btn) return;
@@ -1247,62 +1106,115 @@
       renderBarra();
     });
 
-    // Subtabs de Compras
-    document.querySelectorAll('.subtab-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        ui.comprasSubtab = btn.dataset.subtab;
-        renderCompras();
-      });
+    document.getElementById('shopFilterPills').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-shopfilter]');
+      if (!btn) return;
+      ui.shopFilter = btn.dataset.shopfilter;
+      renderCompras();
     });
 
-    // Formulario Perfil rápido
+    // Perfil
     document.getElementById('formProfile').addEventListener('submit', (e) => {
       e.preventDefault();
       const name = document.getElementById('profileNameInput').value.trim();
       if (!name) return;
       const ev = getActiveEvent();
-      let existing = ev.members.find((m) => m.name.toLowerCase() === name.toLowerCase());
-      if (existing) {
-        existing.petId = ui.selectedProfilePet;
+      let member = ev.members.find((m) => m.name.toLowerCase() === name.toLowerCase());
+      if (member) {
+        member.petId = ui.selectedProfilePet;
       } else {
-        existing = { id: STORAGE.uid('mem'), name, petId: ui.selectedProfilePet };
-        ev.members.push(existing);
+        member = { id: STORAGE.uid('mem'), name, petId: ui.selectedProfilePet };
+        ev.members.push(member);
       }
-      state.currentUser = { ...existing };
-      persist();
-      renderHeaderProfile();
-      if (ui.activeTab === 'compras') renderCompras();
+      state.currentUser = { ...member };
+      ensureUserInEvent(ev, state.currentUser);
+      persist(true);
+      applyTheme();
+      if (ui.view === 'event') renderActiveTab();
       closeModal('modalProfile');
-      showToast(`¡Bienvenido/a ${name}! 🐾`);
+      showToast(`¡Hola ${name}! 🐾`);
     });
 
-    // Formulario Agregar Trago
+    // Crear fiesta
+    document.getElementById('formNewEvent').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = document.getElementById('newEventName').value.trim();
+      const theme = document.getElementById('newEventTheme').value;
+      const customCode = document.getElementById('newEventCode').value.trim();
+      if (!name) return;
+      const newEv = STORAGE.createEmptyEvent(name, theme, customCode);
+      if (state.currentUser) newEv.members.push({ ...state.currentUser });
+      state.events.unshift(newEv);
+      closeModal('modalNewEvent');
+      await enterEvent(newEv.code, 'barra');
+      showToast(`🎉 ¡Fiesta "${name}" creada! Código: ${newEv.code}`);
+    });
+
+    // Unirse con código
+    document.getElementById('formJoinCode').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const code = STORAGE.normalizeCode(document.getElementById('joinCodeInput').value);
+      if (!code) return;
+
+      // 1. Si ya la tenemos local, abrirla
+      const localEv = state.events.find((x) => x.code === code);
+      if (localEv && !STORAGE.isCloudEnabled()) {
+        closeModal('modalJoinCode');
+        await enterEvent(localEv.code, 'barra');
+        showToast(`🎉 Abriste "${localEv.name}"`);
+        return;
+      }
+
+      // 2. Buscar en Supabase en vivo
+      if (STORAGE.isCloudEnabled()) {
+        showToast('🔍 Buscando fiesta...');
+        const remoteEv = await STORAGE.fetchEventCloud(code);
+        if (remoteEv) {
+          const idx = state.events.findIndex((x) => x.code === remoteEv.code);
+          if (idx >= 0) state.events[idx] = remoteEv;
+          else state.events.unshift(remoteEv);
+          closeModal('modalJoinCode');
+          await enterEvent(remoteEv.code, 'barra');
+          showToast(`🎉 ¡Te uniste a "${remoteEv.name}"!`);
+          if (!state.currentUser) openProfileModal();
+          return;
+        }
+        showToast(`No encontramos ninguna fiesta con código "${code}"`);
+      } else {
+        showToast('Todavía no está conectada la nube en vivo para buscar códigos remotos');
+      }
+    });
+
+    // Agregar ítem rápido a Compras
+    document.getElementById('formAddShopItem').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('newShopName').value.trim();
+      const qtyText = document.getElementById('newShopQty').value.trim() || '1 unidad';
+      if (!name) return;
+      addItemToShoppingList({ name, qtyText });
+      document.getElementById('newShopName').value = '';
+      document.getElementById('newShopQty').value = '';
+      persist(true);
+      renderCompras();
+      updateNavBadges();
+      showToast(`🛒 Agregado: ${name}`);
+    });
+
+    // Agregar trago custom
     document.getElementById('formAddRecipe').addEventListener('submit', (e) => {
       e.preventDefault();
       const name = document.getElementById('newRecipeName').value.trim();
       const category = document.getElementById('newRecipeCategory').value;
-      const note = document.getElementById('newRecipeNote').value.trim() || 'Receta especial de la familia.';
-      const rawSteps = document.getElementById('newRecipeSteps').value
-        .split('\n')
-        .map((s) => s.trim())
-        .filter(Boolean);
-
-      const rows = Array.from(document.querySelectorAll('#newRecipeIngsList .inline-ing-row'));
-      const ingredients = rows.map((row) => ({
+      const note = document.getElementById('newRecipeNote').value.trim() || 'Receta de la familia.';
+      const rawSteps = document.getElementById('newRecipeSteps').value.split('\n').map((s) => s.trim()).filter(Boolean);
+      const ingredients = Array.from(document.querySelectorAll('#newRecipeIngsList .inline-ing-row')).map((row) => ({
         id: row.querySelector('.r-ing-id').value,
         amount: Math.max(0.25, parseFloat(row.querySelector('.r-ing-amt').value) || 50),
         unit: row.querySelector('.r-ing-unit').value
       }));
-
       if (!name || ingredients.length === 0) return;
-      const steps = rawSteps.length > 0 ? rawSteps : [
-        'Llená el vaso o jarra con abundante hielo.',
-        'Sumá todos los ingredientes en orden, empezando por el alcohol.',
-        'Revolvé suavemente y disfrutá bien frío.'
-      ];
-
-      const ev = getActiveEvent();
-      ev.customRecipes.push({
+      const steps = rawSteps.length ? rawSteps : ['Hielo en el vaso o jarra.', 'Sumar los ingredientes y revolver suave.'];
+      getActiveEvent().customRecipes.push({
         id: STORAGE.uid('rec'),
         name,
         category,
@@ -1314,15 +1226,14 @@
         stepsGlass: steps,
         stepsPitcher: steps
       });
-
-      persist();
+      persist(true);
       closeModal('modalAddRecipe');
-      renderRecetario();
+      renderTragos();
       updateNavBadges();
-      showToast(`🍹 Agregamos "${name}" al recetario`);
+      showToast(`🍸 Receta "${name}" guardada`);
     });
 
-    // Formulario Agregar Botella
+    // Agregar botella custom
     document.getElementById('formAddBottle').addEventListener('submit', (e) => {
       e.preventDefault();
       const name = document.getElementById('newBottleName').value.trim();
@@ -1330,383 +1241,279 @@
       const bottleSize = Math.max(1, parseFloat(document.getElementById('newBottleSize').value) || 750);
       const unit = document.getElementById('newBottleUnit').value;
       if (!name) return;
-
       const packLabel = unit === 'ml'
         ? (bottleSize >= 1000 ? `botella ${(bottleSize / 1000).toFixed(2).replace(/\.?0+$/, '')} L` : `botella ${bottleSize} ml`)
         : `${bottleSize} ${unit}`;
-
-      const ev = getActiveEvent();
-      const newIng = {
-        id: STORAGE.uid('ing'),
-        name,
-        category,
-        unit,
-        bottleSize,
-        packLabel,
-        icon: ui.selectedBottleArt,
-        isCustom: true
-      };
-      ev.customIngredients.push(newIng);
-      ev.inventory[newIng.id] = 1; // ya lo marca con 1 unidad en stock
-      persist();
+      const newIng = { id: STORAGE.uid('ing'), name, category, unit, bottleSize, packLabel, icon: ui.selectedBottleArt, isCustom: true };
+      getActiveEvent().customIngredients.push(newIng);
+      updateMyInventory(newIng.id, 1);
       closeModal('modalAddBottle');
-      renderBarra();
-      showToast(`🍾 Agregamos "${name}" a Mi Barra`);
+      showToast(`🍾 Agregamos "${name}" a Qué tenemos`);
     });
 
-    // Formulario Nueva Festividad
-    document.getElementById('formNewEvent').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const name = document.getElementById('newEventName').value.trim();
-      const theme = document.getElementById('newEventTheme').value;
-      if (!name) return;
-
-      const newEv = STORAGE.createEmptyEvent(name, theme);
-      if (state.currentUser) {
-        newEv.members.push({ ...state.currentUser });
-      }
-      state.events.push(newEv);
-      state.activeEventId = newEv.id;
-      persist();
-      closeModal('modalEvents');
-      renderAll();
-      showToast(`🎉 ¡Creamos "${name}"! Tus eventos anteriores siguen guardados.`);
-    });
-
-    // Copiar link compartible
+    // Copiar link
     document.getElementById('btnCopyShareLink').addEventListener('click', async () => {
-      const field = document.getElementById('shareLinkField');
-      try {
-        await navigator.clipboard.writeText(field.value);
-        showToast('🔗 ¡Link copiado! Pegalo en WhatsApp para compartir.');
-      } catch {
-        field.select();
-        document.execCommand('copy');
-        showToast('🔗 ¡Link copiado!');
-      }
+      const f = document.getElementById('shareLinkField');
+      try { await navigator.clipboard.writeText(f.value); } catch { f.select(); document.execCommand('copy'); }
+      showToast('🔗 ¡Link copiado! Pegalo en WhatsApp.');
     });
 
-    // Confirmaciones de borrado permanente
+    // Borrar datos con confirmación
     document.getElementById('btnConfirmClearCurrent').addEventListener('click', () => {
       const ev = getActiveEvent();
-      ev.inventory = {};
+      if (!confirm(`⚠️ ¿Seguro/a que querés vaciar permanentemente las botellas y compras de "${ev.name}"?`)) return;
+      ev.contributions = {};
       ev.plan = {};
       ev.shoppingList = [];
-      persist();
-      closeModal('modalClear');
-      renderAll();
-      showToast(`🧹 Vaciamos los datos de "${ev.name}"`);
+      persist(true);
+      closeModal('modalSettings');
+      renderActiveTab();
+      showToast(`🧹 Vaciamos "${ev.name}"`);
     });
 
     document.getElementById('btnConfirmClearAll').addEventListener('click', () => {
+      if (!confirm('⚠️ ¿Seguro/a que querés borrar PERMANENTEMENTE todo tu historial local en este dispositivo?')) return;
       STORAGE.clearAllStorage();
       state = STORAGE.createInitialState();
-      persist();
-      if (window.location.hash) {
-        history.replaceState(null, '', window.location.pathname + window.location.search);
-      }
-      closeModal('modalClear');
-      renderAll();
+      persist(false);
+      closeModal('modalSettings');
+      openHomeView();
       showToast('🗑️ Historial borrado permanentemente');
     });
 
-    // DELEGACIÓN DE CLICKS EN TODO EL DOCUMENTO
-    document.addEventListener('click', (e) => {
-      const target = e.target;
+    // DELEGACIÓN DE CLICKS
+    document.addEventListener('click', async (e) => {
+      const t = e.target;
 
-      // Cambiar tema rápido en portada
-      const themeBtn = target.closest('[data-set-theme]');
-      if (themeBtn) {
-        const ev = getActiveEvent();
-        ev.theme = themeBtn.dataset.setTheme;
-        persist();
+      // Borrar fiesta desde Home
+      const delHome = t.closest('[data-del-home-event]');
+      if (delHome) {
+        e.stopPropagation();
+        const code = delHome.dataset.delHomeEvent;
+        const ev = state.events.find((x) => x.code === code);
+        if (!ev || !confirm(`¿Quitar "${ev.name}" de tus fiestas?`)) return;
+        state.events = state.events.filter((x) => x.code !== code);
+        if (state.activeCode === code) state.activeCode = state.events[0].code;
+        STORAGE.saveStateLocal(state);
+        renderHome();
+        return;
+      }
+
+      // Entrar a una fiesta desde Home
+      const openEv = t.closest('[data-open-event]');
+      if (openEv) {
+        await enterEvent(openEv.dataset.openEvent, 'barra');
+        return;
+      }
+
+      // Cambiar tema en Ajustes
+      const setTheme = t.closest('[data-set-theme]');
+      if (setTheme) {
+        getActiveEvent().theme = setTheme.dataset.setTheme;
+        persist(true);
         applyTheme();
-        if (ui.activeTab === 'compras') renderCompras();
-        showToast(`Tema cambiado a ${DATA.THEMES[ev.theme].label} ${DATA.THEMES[ev.theme].emoji}`);
+        openSettingsModal();
+        renderActiveTab();
+        showToast(`Tema cambiado a ${DATA.THEMES[getActiveEvent().theme].label}`);
         return;
       }
 
-      // Filtro categoría recetario
-      const rcat = target.closest('[data-rcat]');
-      if (rcat) {
-        ui.recipeCategory = rcat.dataset.rcat;
-        renderRecetario();
-        return;
-      }
-
-      // Ir al paso a paso desde receta o disponibles
-      const prepBtn = target.closest('[data-prep-recipe]');
-      if (prepBtn) {
-        startWizardForRecipe(prepBtn.dataset.prepRecipe);
-        return;
-      }
-
-      // Sumar al plan desde receta
-      const planAdd = target.closest('[data-plan-add]');
-      if (planAdd) {
-        const ev = getActiveEvent();
-        const rId = planAdd.dataset.planAdd;
-        ev.plan[rId] = (Number(ev.plan[rId]) || 0) + 6;
-        persist();
-        const r = getRecipeById(rId);
-        showToast(`🍸 Sumamos 1 jarra (6 vasos) de ${r ? r.name : 'trago'} al Plan`);
-        return;
-      }
-
-      // Borrar receta custom
-      const delCustomRec = target.closest('[data-del-custom-recipe]');
-      if (delCustomRec) {
-        if (!confirm('¿Eliminar esta receta personalizada?')) return;
-        const ev = getActiveEvent();
-        ev.customRecipes = ev.customRecipes.filter((r) => r.id !== delCustomRec.dataset.delCustomRecipe);
-        persist();
-        renderRecetario();
-        return;
-      }
-
-      // Inventario Mi Barra: +1 / -1 enteras + toggle fracción empezada (+¼, +½, +¾)
-      const invWhole = target.closest('[data-inv-whole]');
+      // Controles de Mi Barra (+1 / -1 + restos ¼ ½ ¾)
+      const invWhole = t.closest('[data-inv-whole]');
       if (invWhole) {
         const id = invWhole.dataset.invWhole;
         const delta = parseInt(invWhole.dataset.delta, 10);
-        const cur = Number(getActiveEvent().inventory[id]) || 0;
-        if (delta < 0 && cur > 0 && cur < 1) {
-          // Si solo tenía una fracción (ej: ½) y toca -1, pasa a 0
-          updateInventory(id, 0);
-        } else {
-          updateInventory(id, Math.max(0, cur + delta));
-        }
+        const cur = getMyBottles(id);
+        updateMyInventory(id, delta < 0 && cur > 0 && cur < 1 ? 0 : Math.max(0, cur + delta));
         return;
       }
-
-      const invFrac = target.closest('[data-inv-frac]');
+      const invFrac = t.closest('[data-inv-frac]');
       if (invFrac) {
         const id = invFrac.dataset.invFrac;
-        const chosenFrac = parseFloat(invFrac.dataset.frac);
-        const cur = Number(getActiveEvent().inventory[id]) || 0;
+        const chosen = parseFloat(invFrac.dataset.frac);
+        const cur = getMyBottles(id);
         const whole = Math.floor(cur + 0.001);
         const curFrac = Math.round((cur - whole) * 4) / 4;
-        // Toggle: si ya estaba marcada esa fracción, la saca; si no, la suma a las enteras
-        const nextFrac = Math.abs(curFrac - chosenFrac) < 0.01 ? 0 : chosenFrac;
-        updateInventory(id, whole + nextFrac);
+        updateMyInventory(id, whole + (Math.abs(curFrac - chosen) < 0.01 ? 0 : chosen));
         return;
       }
-
-      const invSet = target.closest('[data-inv-set]');
+      const invSet = t.closest('[data-inv-set]');
       if (invSet) {
-        updateInventory(invSet.dataset.invSet, parseFloat(invSet.dataset.val));
+        updateMyInventory(invSet.dataset.invSet, parseFloat(invSet.dataset.val));
         return;
       }
 
-      // Mandar faltantes de una receta directo a Compras
-      const addMiss = target.closest('[data-add-missing-shop]');
+      // Filtro categoría tragos
+      const rcat = t.closest('[data-rcat]');
+      if (rcat) {
+        ui.recipeCategory = rcat.dataset.rcat;
+        renderTragos();
+        return;
+      }
+
+      // Pedir faltantes de un trago (detener propagación para no abrir modal del trago)
+      const addMiss = t.closest('[data-add-missing-shop]');
       if (addMiss) {
-        const recipe = getRecipeById(addMiss.dataset.addMissingShop);
-        if (!recipe) return;
-        const evStock = evaluateRecipeStock(recipe);
+        e.stopPropagation();
+        const r = getRecipeById(addMiss.dataset.addMissingShop);
+        if (!r) return;
+        const evR = evaluateRecipeStock(r);
         let added = 0;
-        evStock.missingRequired.forEach((m) => {
-          if (m.ing) {
-            const wasNew = addItemToShoppingList({
-              ingId: m.ing.id,
-              name: m.ing.name,
-              qtyText: `1 × ${m.ing.packLabel}`
-            });
-            if (wasNew) added++;
-          }
+        evR.missingRequired.forEach((m) => {
+          if (m.ing && addItemToShoppingList({ ingId: m.ing.id, name: m.ing.name, qtyText: `1 × ${m.ing.packLabel}` })) added++;
         });
-        persist();
+        persist(true);
         updateNavBadges();
-        showToast(added > 0
-          ? `🛒 Agregamos ${added} faltante${added === 1 ? '' : 's'} de ${recipe.name} a Compras`
-          : `🛒 Los faltantes de ${recipe.name} ya estaban en tu Lista de Compras`);
+        showToast(added > 0 ? `🛒 Mandamos ${added} faltante${added === 1 ? '' : 's'} a Compras` : '🛒 Ya estaban en Compras');
         return;
       }
 
-      // WIZARD PASO A PASO
-      if (target.closest('#btnWizToggleReady')) {
-        ui.wizard.filterOnlyReady = !ui.wizard.filterOnlyReady;
-        renderWizard();
+      // Abrir Paso a Paso tocando tarjeta o botón de trago
+      const openDrink = t.closest('[data-open-drink]');
+      if (openDrink) {
+        openDrinkDetail(openDrink.dataset.openDrink);
         return;
       }
-      const wizPick = target.closest('[data-wiz-pick-recipe]');
-      if (wizPick) {
-        ui.wizard.recipeId = wizPick.dataset.wizPickRecipe;
-        ui.wizard.step = 2;
-        ui.wizard.checkedSteps = {};
-        renderWizard();
+
+      // Dentro del modal Paso a Paso
+      const dVessel = t.closest('[data-detail-vessel]');
+      if (dVessel) {
+        ui.detail.vesselId = dVessel.dataset.detailVessel;
+        renderDrinkDetailModal();
         return;
       }
-      const wizVessel = target.closest('[data-wiz-vessel]');
-      if (wizVessel) {
-        ui.wizard.vesselId = wizVessel.dataset.wizVessel;
-        renderWizard();
+      if (t.closest('#btnDetailQtyMinus')) {
+        ui.detail.qty = Math.max(1, ui.detail.qty - 1);
+        renderDrinkDetailModal();
         return;
       }
-      if (target.closest('#btnWizQtyMinus')) {
-        ui.wizard.qty = Math.max(1, ui.wizard.qty - 1);
-        renderWizard();
+      if (t.closest('#btnDetailQtyPlus')) {
+        ui.detail.qty = Math.min(20, ui.detail.qty + 1);
+        renderDrinkDetailModal();
         return;
       }
-      if (target.closest('#btnWizQtyPlus')) {
-        ui.wizard.qty = Math.min(20, ui.wizard.qty + 1);
-        renderWizard();
+      const dStep = t.closest('[data-detail-step]');
+      if (dStep) {
+        const i = dStep.dataset.detailStep;
+        ui.detail.checkedSteps[i] = !ui.detail.checkedSteps[i];
+        renderDrinkDetailModal();
         return;
       }
-      if (target.closest('#btnWizGoStep3')) {
-        ui.wizard.step = 3;
-        ui.wizard.checkedSteps = {};
-        renderWizard();
-        return;
-      }
-      if (target.closest('#btnWizBack1') || target.closest('#btnWizRestart')) {
-        ui.wizard.step = 1;
-        renderWizard();
-        return;
-      }
-      if (target.closest('#btnWizBack2')) {
-        ui.wizard.step = 2;
-        renderWizard();
-        return;
-      }
-      const wizStep = target.closest('[data-wiz-toggle-step]');
-      if (wizStep) {
-        const idx = wizStep.dataset.wizToggleStep;
-        ui.wizard.checkedSteps[idx] = !ui.wizard.checkedSteps[idx];
-        renderWizard();
-        return;
-      }
-      if (target.closest('#btnWizDeductStock')) {
-        const recipe = getRecipeById(ui.wizard.recipeId);
-        const vessel = DATA.VESSELS.find((v) => v.id === ui.wizard.vesselId) || DATA.VESSELS[1];
+      if (t.closest('#btnDetailDeduct')) {
+        const recipe = getRecipeById(ui.detail.recipeId);
+        const vessel = DATA.VESSELS.find((v) => v.id === ui.detail.vesselId) || DATA.VESSELS[1];
         if (recipe) {
-          const factor = vessel.factor * ui.wizard.qty;
-          const ev = getActiveEvent();
+          const factor = vessel.factor * ui.detail.qty;
           recipe.ingredients.forEach((req) => {
             const ing = getIngredientById(req.id);
             if (!ing) return;
-            const curBottles = Number(ev.inventory[req.id]) || 0;
-            if (curBottles > 0) {
-              const usedBottles = (req.amount * factor) / ing.bottleSize;
-              const rem = Math.max(0, Math.round((curBottles - usedBottles) * 4) / 4);
-              if (rem <= 0) delete ev.inventory[req.id];
-              else ev.inventory[req.id] = rem;
+            const cur = getMyBottles(req.id);
+            if (cur > 0) {
+              const used = (req.amount * factor) / ing.bottleSize;
+              updateMyInventory(req.id, Math.max(0, cur - used));
             }
           });
-          persist();
-          updateNavBadges();
-          showToast('🥂 ¡Salud! Actualizamos tu stock en Mi Barra.');
+          closeModal('modalDrinkDetail');
+          renderTragos();
+          showToast('🥂 ¡Salud! Descontamos lo usado de tu barra.');
         }
         return;
       }
 
-      // PLANIFICADOR Y COMPRAS
-      if (target.closest('#btnPeopleMinus')) {
-        const ev = getActiveEvent();
-        ev.planPeople = Math.max(1, (ev.planPeople || 8) - 1);
-        persist();
-        renderCompras();
-        return;
-      }
-      if (target.closest('#btnPeoplePlus')) {
-        const ev = getActiveEvent();
-        ev.planPeople = Math.min(100, (ev.planPeople || 8) + 1);
-        persist();
-        renderCompras();
-        return;
-      }
-      if (target.closest('#btnClearPlan')) {
-        getActiveEvent().plan = {};
-        persist();
-        renderCompras();
-        return;
-      }
-      const planDelta = target.closest('[data-plan-delta]');
-      if (planDelta) {
-        const ev = getActiveEvent();
-        const rId = planDelta.dataset.planDelta;
-        const d = parseInt(planDelta.dataset.delta, 10);
-        const next = Math.max(0, (Number(ev.plan[rId]) || 0) + d);
-        if (next <= 0) delete ev.plan[rId];
-        else ev.plan[rId] = next;
-        persist();
-        renderCompras();
-        return;
-      }
-      if (target.closest('#btnPushPlanToShop')) {
-        const needs = calculatePlanShoppingNeeds().filter((n) => n.packsToBuy > 0);
-        let added = 0;
-        let updated = 0;
-        needs.forEach((n) => {
-          const wasNew = addItemToShoppingList({
-            ingId: n.ing.id,
-            name: n.ing.name,
-            qtyText: `${n.packsToBuy} × ${n.ing.packLabel} (faltan ${formatIngredientAmount(n.deficit, n.ing.unit)})`
-          });
-          if (wasNew) added++;
-          else updated++;
-        });
-        persist();
-        ui.comprasSubtab = 'lista';
-        renderCompras();
-        showToast(`🛒 Lista actualizada: ${added} nuevos, ${updated} actualizados.`);
-        return;
-      }
-      if (target.closest('#btnGoAssignList')) {
-        ui.comprasSubtab = 'lista';
-        renderCompras();
-        return;
-      }
-
-      const shopClaim = target.closest('[data-shop-claim]');
-      if (shopClaim && state.currentUser) {
-        const item = getActiveEvent().shoppingList.find((i) => i.id === shopClaim.dataset.shopClaim);
+      // Compras: Lo llevo yo / quitar / copiar
+      const claim = t.closest('[data-shop-claim]');
+      if (claim) {
+        if (!state.currentUser) {
+          openProfileModal();
+          showToast('Elegí tu nombre y mascota primero para anotarte 🐾');
+          return;
+        }
+        const item = getActiveEvent().shoppingList.find((i) => i.id === claim.dataset.shopClaim);
         if (item) {
           item.assignedTo = state.currentUser.id;
-          persist();
+          persist(true);
           renderCompras();
-          showToast(`🐾 ¡Genial! Te asignaste "${item.name}"`);
+          showToast(`🐾 ¡Genial! Llevás "${item.name}"`);
         }
         return;
       }
-      const shopDel = target.closest('[data-shop-del]');
-      if (shopDel) {
+      const delShop = t.closest('[data-shop-del]');
+      if (delShop) {
         const ev = getActiveEvent();
-        ev.shoppingList = ev.shoppingList.filter((i) => i.id !== shopDel.dataset.shopDel);
-        persist();
+        ev.shoppingList = ev.shoppingList.filter((i) => i.id !== delShop.dataset.shopDel);
+        persist(true);
         renderCompras();
+        updateNavBadges();
         return;
       }
-
-      if (target.closest('#btnCopyShopAll')) {
+      if (t.closest('#btnCopyShopAll')) {
         const ev = getActiveEvent();
-        const lines = [`🛒 Lista de Compras — ${ev.name}`];
+        const lines = [`🛒 Compras — ${ev.name} (${ev.code})`];
         ev.shoppingList.forEach((it) => {
           const m = ev.members.find((x) => x.id === it.assignedTo);
           lines.push(`${it.bought ? '✅' : '⬜'} ${it.name} (${it.qtyText || '1 u.'}) — ${m ? m.name : 'Sin asignar'}`);
         });
         navigator.clipboard?.writeText(lines.join('\n')).catch(() => {});
-        showToast('📋 Lista de compras copiada para pegar en WhatsApp');
+        showToast('📋 Lista copiada para pegar en WhatsApp');
         return;
       }
-
-      const copyMem = target.closest('[data-copy-member]');
+      const copyMem = t.closest('[data-copy-member]');
       if (copyMem) {
         const ev = getActiveEvent();
         const m = ev.members.find((x) => x.id === copyMem.dataset.copyMember);
         if (m) {
           const items = ev.shoppingList.filter((i) => i.assignedTo === m.id);
-          const text = items.length === 0
-            ? `${m.name}: todavía no tenés compras asignadas para ${ev.name}.`
-            : `🐾 Lista de ${m.name} para ${ev.name}:\n` + items.map((i) => `${i.bought ? '✅' : '⬜'} ${i.name} (${i.qtyText || '1 u.'})`).join('\n');
-          navigator.clipboard?.writeText(text).catch(() => {});
+          const txt = items.length
+            ? `🐾 Lista de ${m.name} (${ev.name}):\n` + items.map((i) => `${i.bought ? '✅' : '⬜'} ${i.name} (${i.qtyText || '1 u.'})`).join('\n')
+            : `${m.name} no tiene compras asignadas todavía.`;
+          navigator.clipboard?.writeText(txt).catch(() => {});
           showToast(`📋 Lista de ${m.name} copiada`);
         }
         return;
       }
 
-      // MODALES: elegir mascota, dibujito receta, dibujito botella, login rápido, festividades
-      const pickPet = target.closest('[data-pick-pet]');
+      // Calculador de compras modal
+      if (t.closest('#btnPeopleMinus')) {
+        const ev = getActiveEvent();
+        ev.planPeople = Math.max(1, (ev.planPeople || 8) - 1);
+        persist(true);
+        renderPlannerModal();
+        return;
+      }
+      if (t.closest('#btnPeoplePlus')) {
+        const ev = getActiveEvent();
+        ev.planPeople = Math.min(100, (ev.planPeople || 8) + 1);
+        persist(true);
+        renderPlannerModal();
+        return;
+      }
+      const pDelta = t.closest('[data-plan-delta]');
+      if (pDelta) {
+        const ev = getActiveEvent();
+        const id = pDelta.dataset.planDelta;
+        const next = Math.max(0, (Number(ev.plan[id]) || 0) + parseInt(pDelta.dataset.delta, 10));
+        if (next <= 0) delete ev.plan[id];
+        else ev.plan[id] = next;
+        persist(true);
+        renderPlannerModal();
+        return;
+      }
+      if (t.closest('#btnPushPlanToShop')) {
+        const toBuy = calculatePlanNeeds().filter((n) => n.packsToBuy > 0);
+        let added = 0;
+        toBuy.forEach((n) => {
+          if (addItemToShoppingList({ ingId: n.ing.id, name: n.ing.name, qtyText: `${n.packsToBuy} × ${n.ing.packLabel}` })) added++;
+        });
+        persist(true);
+        closeModal('modalPlanner');
+        renderCompras();
+        updateNavBadges();
+        showToast(`🛒 ¡Listo! Sumamos ${added} faltantes a Compras`);
+        return;
+      }
+
+      // Selectores de modales (mascota, arte receta, arte botella, login rápido)
+      const pickPet = t.closest('[data-pick-pet]');
       if (pickPet) {
         ui.selectedProfilePet = pickPet.dataset.pickPet;
         document.querySelectorAll('#profilePetGrid [data-pick-pet]').forEach((b) =>
@@ -1714,88 +1521,46 @@
         );
         return;
       }
-      const quickLogin = target.closest('[data-quick-login]');
+      const quickLogin = t.closest('[data-quick-login]');
       if (quickLogin) {
         const m = getActiveEvent().members.find((x) => x.id === quickLogin.dataset.quickLogin);
         if (m) {
           state.currentUser = { ...m };
-          persist();
-          renderHeaderProfile();
-          if (ui.activeTab === 'compras') renderCompras();
+          ensureUserInEvent(getActiveEvent(), state.currentUser);
+          persist(true);
+          applyTheme();
+          if (ui.view === 'event') renderActiveTab();
           closeModal('modalProfile');
           showToast(`¡Hola de nuevo, ${m.name}! 🥂`);
         }
         return;
       }
-      const pickRecArt = target.closest('[data-pick-recipe-art]');
-      if (pickRecArt) {
-        ui.selectedRecipeArt = pickRecArt.dataset.pickRecipeArt;
+      const pickR = t.closest('[data-pick-recipe-art]');
+      if (pickR) {
+        ui.selectedRecipeArt = pickR.dataset.pickRecipeArt;
         document.querySelectorAll('#recipeArtPicker [data-pick-recipe-art]').forEach((b) =>
           b.classList.toggle('selected', b.dataset.pickRecipeArt === ui.selectedRecipeArt)
         );
         return;
       }
-      const pickBotArt = target.closest('[data-pick-bottle-art]');
-      if (pickBotArt) {
-        ui.selectedBottleArt = pickBotArt.dataset.pickBottleArt;
+      const pickB = t.closest('[data-pick-bottle-art]');
+      if (pickB) {
+        ui.selectedBottleArt = pickB.dataset.pickBottleArt;
         document.querySelectorAll('#bottleArtPicker [data-pick-bottle-art]').forEach((b) =>
           b.classList.toggle('selected', b.dataset.pickBottleArt === ui.selectedBottleArt)
         );
-        return;
-      }
-
-      // Gestión de festividades guardadas
-      const switchEv = target.closest('[data-switch-event]');
-      if (switchEv) {
-        state.activeEventId = switchEv.dataset.switchEvent;
-        persist();
-        closeModal('modalEvents');
-        renderAll();
-        showToast(`🗓️ Abriste "${getActiveEvent().name}"`);
-        return;
-      }
-      const dupEv = target.closest('[data-dup-event]');
-      if (dupEv) {
-        const src = state.events.find((x) => x.id === dupEv.dataset.dupEvent);
-        if (src) {
-          const copy = JSON.parse(JSON.stringify(src));
-          copy.id = STORAGE.uid('ev');
-          copy.name = `${src.name} (copia)`;
-          state.events.push(copy);
-          state.activeEventId = copy.id;
-          persist();
-          openEventsModal();
-          renderAll();
-          showToast(`📄 Duplicamos "${src.name}"`);
-        }
-        return;
-      }
-      const delEv = target.closest('[data-del-event]');
-      if (delEv) {
-        const targetEv = state.events.find((x) => x.id === delEv.dataset.delEvent);
-        if (!targetEv) return;
-        if (!confirm(`¿Seguro/a que querés borrar permanentemente "${targetEv.name}"? Esta acción no se puede deshacer.`)) return;
-        state.events = state.events.filter((x) => x.id !== targetEv.id);
-        if (state.activeEventId === targetEv.id) {
-          state.activeEventId = state.events[0].id;
-        }
-        persist();
-        openEventsModal();
-        renderAll();
-        showToast(`🗑️ Eliminamos "${targetEv.name}"`);
-        return;
       }
     });
 
-    // DELEGACIÓN DE CHANGE Y SUBMIT EN SUBTABS DINÁMICOS DE COMPRAS
     document.addEventListener('change', (e) => {
       const toggle = e.target.closest('[data-shop-toggle]');
       if (toggle) {
         const item = getActiveEvent().shoppingList.find((i) => i.id === toggle.dataset.shopToggle);
         if (item) {
           item.bought = toggle.checked;
-          persist();
+          persist(true);
           renderCompras();
+          updateNavBadges();
         }
         return;
       }
@@ -1804,26 +1569,13 @@
         const item = getActiveEvent().shoppingList.find((i) => i.id === assign.dataset.shopAssign);
         if (item) {
           item.assignedTo = assign.value || null;
-          persist();
+          persist(true);
           renderCompras();
         }
       }
     });
 
     document.addEventListener('submit', (e) => {
-      if (e.target.id === 'formAddShopItem') {
-        e.preventDefault();
-        const name = document.getElementById('newShopName').value.trim();
-        const qtyText = document.getElementById('newShopQty').value.trim() || '1 unidad';
-        const assignedTo = document.getElementById('newShopAssign').value || null;
-        if (!name) return;
-        addItemToShoppingList({ name, qtyText, assignedTo });
-        persist();
-        renderCompras();
-        showToast(`🛒 Agregado: ${name}`);
-        return;
-      }
-
       if (e.target.id === 'formAddMember') {
         e.preventDefault();
         const name = document.getElementById('newMemberName').value.trim();
@@ -1832,57 +1584,62 @@
         const ev = getActiveEvent();
         if (!ev.members.some((m) => m.name.toLowerCase() === name.toLowerCase())) {
           ev.members.push({ id: STORAGE.uid('mem'), name, petId });
-          persist();
+          persist(true);
+          applyTheme();
           renderCompras();
-          showToast(`🐾 Sumamos a ${name} a la manada`);
-        } else {
-          showToast('Ya existe un integrante con ese nombre');
+          showToast(`🐾 Sumamos a ${name}`);
         }
-        return;
-      }
-
-      const memQuick = e.target.closest('[data-member-quick-add]');
-      if (memQuick) {
-        e.preventDefault();
-        const input = memQuick.querySelector('input');
-        const name = input.value.trim();
-        if (!name) return;
-        addItemToShoppingList({
-          name,
-          qtyText: '1 unidad',
-          assignedTo: memQuick.dataset.memberQuickAdd
-        });
-        persist();
-        renderCompras();
-        showToast(`🛒 Sumado a su lista individual`);
       }
     });
   }
 
-  /* ---------- ARRANQUE (INCLUYE CARGA DE LINK COMPARTIDO #ev=...) ---------- */
+  /* ---------- ARRANQUE ---------- */
   async function init() {
     bindEvents();
 
-    const sharedEvent = await STORAGE.parseEventFromHash();
-    if (sharedEvent) {
-      const idx = state.events.findIndex((e) => e.id === sharedEvent.id);
-      if (idx >= 0) {
-        state.events[idx] = sharedEvent;
-      } else {
-        state.events.push(sharedEvent);
+    // 1. ¿Llegó por link de invitación en vivo (?fiesta=CODIGO)?
+    const inviteCode = STORAGE.getInviteCodeFromUrl();
+    if (inviteCode) {
+      let ev = state.events.find((e) => e.code === inviteCode);
+      if (STORAGE.isCloudEnabled()) {
+        const remoteEv = await STORAGE.fetchEventCloud(inviteCode);
+        if (remoteEv) {
+          const idx = state.events.findIndex((e) => e.code === remoteEv.code);
+          if (idx >= 0) state.events[idx] = remoteEv;
+          else state.events.unshift(remoteEv);
+          ev = remoteEv;
+        }
       }
-      state.activeEventId = sharedEvent.id;
-      persist();
-      showToast(`🔗 ¡Abriste la festividad compartida "${sharedEvent.name}"!`);
+      if (ev) {
+        await enterEvent(ev.code, 'barra');
+        showToast(`🎉 ¡Te uniste a "${ev.name}"!`);
+        if (!state.currentUser) setTimeout(() => openProfileModal(), 350);
+        return;
+      }
     }
 
-    renderAll();
+    // 2. ¿Llegó por link compartido modo sin nube (#ev=...)?
+    const hashEv = await STORAGE.parseEventFromHash();
+    if (hashEv) {
+      const idx = state.events.findIndex((e) => e.code === hashEv.code);
+      if (idx >= 0) state.events[idx] = hashEv;
+      else state.events.unshift(hashEv);
+      await enterEvent(hashEv.code, 'barra');
+      showToast(`🔗 ¡Abriste "${hashEv.name}"!`);
+      if (!state.currentUser) setTimeout(() => openProfileModal(), 350);
+      return;
+    }
 
-    // Si es la primera vez que entra, ofrecer elegir nombre y mascota fácil
+    // 3. Arranque normal: Capa 0 (Mis Fiestas)
+    openHomeView();
     if (!state.currentUser) {
       setTimeout(() => openProfileModal(), 350);
     }
   }
 
-  init();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
 })();

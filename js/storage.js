@@ -1,41 +1,99 @@
 /* ==========================================================================
-   js/storage.js — Persistencia de Festividades, Perfil Familiar y Link Compartible
-   100% localStorage + URL hash (#ev=...) sin servidores ni registros complejos
+   js/storage.js — Persistencia local + Sincronización en vivo con Supabase
+   - Cada fiesta tiene un código corto (ej: NAVIDAD-42) para unirse en 1 toque
+   - Aportes de botellas guardados por integrante (contributions[memberId])
+     para que nadie pise lo que cargó otro familiar
+   - Sincronización en tiempo real vía Supabase si está configurado,
+     con respaldo automático en localStorage
    ========================================================================== */
 
 (function (global) {
   'use strict';
 
-  const STORAGE_KEY = 'manada_tragos_v1';
+  const STORAGE_KEY = 'manada_tragos_v2';
+
+  let sbClient = null;
+  let realtimeChannel = null;
 
   function uid(prefix = 'id') {
     return prefix + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
   }
 
-  function createEmptyEvent(name = 'Navidad 2026', theme = 'navidad') {
+  function generateCode(theme = 'navidad') {
+    const prefixes = {
+      navidad: 'NAVI',
+      anonuevo: 'BRINDIS',
+      cumple: 'CUMPLE',
+      asado: 'ASADO',
+      juntada: 'TRAGOS'
+    };
+    const p = prefixes[theme] || 'FIESTA';
+    const num = Math.floor(100 + Math.random() * 900);
+    return `${p}-${num}`;
+  }
+
+  function normalizeCode(raw) {
+    return String(raw || '')
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9-]/g, '');
+  }
+
+  function isCloudEnabled() {
+    const cfg = global.MANADA_SUPABASE_CONFIG;
+    return Boolean(cfg && cfg.url && cfg.anonKey && global.supabase && typeof global.supabase.createClient === 'function');
+  }
+
+  function getSupabase() {
+    if (!isCloudEnabled()) return null;
+    if (!sbClient) {
+      const cfg = global.MANADA_SUPABASE_CONFIG;
+      sbClient = global.supabase.createClient(cfg.url, cfg.anonKey);
+    }
+    return sbClient;
+  }
+
+  function createEmptyEvent(name = 'Navidad 2026', theme = 'navidad', customCode = '') {
+    const code = normalizeCode(customCode) || generateCode(theme);
     return {
-      id: uid('ev'),
+      code,
       name,
       theme,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-      inventory: {
-        // Stock inicial en fracciones de botella/unidad (ej: 0.25, 0.5, 1)
-        // Arranca vacío (o con hielo/azúcar básico si quieren, mejor limpio con 0 para que carguen real)
-      },
+      // contributions: { [memberId]: { [ingId]: bottlesNumber } }
+      // El total de la barra es la suma de todos los integrantes (más '_general' si alguien cargó sin perfil)
+      contributions: {},
       customIngredients: [],
       customRecipes: [],
-      plan: {}, // { recipeId: numberOfServings (vasos) }
+      plan: {},
       planPeople: 8,
-      shoppingList: [], // [{ id, ingId?, name, qtyText, assignedTo: memberId|null, bought: bool }]
-      members: [] // [{ id, name, petId }]
+      shoppingList: [],
+      members: []
     };
+  }
+
+  function migrateLegacyEvent(ev) {
+    // Asegura compatibilidad si había datos del formato v1
+    if (!ev.code) ev.code = generateCode(ev.theme || 'navidad');
+    if (!ev.contributions) {
+      ev.contributions = {};
+      if (ev.inventory && Object.keys(ev.inventory).length > 0) {
+        ev.contributions._general = { ...ev.inventory };
+      }
+    }
+    if (!Array.isArray(ev.customIngredients)) ev.customIngredients = [];
+    if (!Array.isArray(ev.customRecipes)) ev.customRecipes = [];
+    if (!ev.plan) ev.plan = {};
+    if (!Array.isArray(ev.shoppingList)) ev.shoppingList = [];
+    if (!Array.isArray(ev.members)) ev.members = [];
+    return ev;
   }
 
   function createInitialState() {
     const defaultEv = createEmptyEvent('Navidad 2026', 'navidad');
     return {
-      activeEventId: defaultEv.id,
+      activeCode: defaultEv.code,
       currentUser: null, // { id, name, petId }
       events: [defaultEv]
     };
@@ -44,25 +102,37 @@
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return createInitialState();
-      const parsed = JSON.parse(raw);
-      if (!parsed || !Array.isArray(parsed.events) || parsed.events.length === 0) {
-        return createInitialState();
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.events) && parsed.events.length > 0) {
+          parsed.events = parsed.events.map(migrateLegacyEvent);
+          if (!parsed.events.some((e) => e.code === parsed.activeCode)) {
+            parsed.activeCode = parsed.events[0].code;
+          }
+          return parsed;
+        }
       }
-      if (!parsed.events.some((e) => e.id === parsed.activeEventId)) {
-        parsed.activeEventId = parsed.events[0].id;
+      // Migrar desde v1 si existía
+      const v1Raw = localStorage.getItem('manada_tragos_v1');
+      if (v1Raw) {
+        const v1 = JSON.parse(v1Raw);
+        if (v1 && Array.isArray(v1.events) && v1.events.length > 0) {
+          const events = v1.events.map(migrateLegacyEvent);
+          return {
+            activeCode: events[0].code,
+            currentUser: v1.currentUser || null,
+            events
+          };
+        }
       }
-      return parsed;
     } catch (err) {
-      console.warn('Error leyendo localStorage, se reinicia estado:', err);
-      return createInitialState();
+      console.warn('Error cargando estado local:', err);
     }
+    return createInitialState();
   }
 
-  function saveState(state) {
+  function saveStateLocal(state) {
     try {
-      const active = state.events.find((e) => e.id === state.activeEventId);
-      if (active) active.updatedAt = new Date().toISOString();
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (err) {
       console.warn('No se pudo guardar en localStorage:', err);
@@ -71,9 +141,125 @@
 
   function clearAllStorage() {
     localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem('manada_tragos_v1');
   }
 
-  /* ---------- CODIFICACIÓN / DECODIFICACIÓN DE LINK COMPARTIBLE ---------- */
+  /* ---------- MERGE SEGURO EN LA NUBE (PARA QUE NO SE PISEN FAMILIARES) ---------- */
+  function mergeEvents(remoteEv, localEv, localMemberId) {
+    if (!remoteEv) return localEv;
+    const merged = JSON.parse(JSON.stringify(remoteEv));
+    merged.name = localEv.name || merged.name;
+    merged.theme = localEv.theme || merged.theme;
+    merged.planPeople = localEv.planPeople || merged.planPeople;
+    merged.plan = localEv.plan || merged.plan;
+    merged.shoppingList = localEv.shoppingList || merged.shoppingList;
+
+    // Unir miembros por ID sin borrar a los que se sumaron desde otros celulares
+    const memberMap = new Map();
+    (remoteEv.members || []).forEach((m) => memberMap.set(m.id, m));
+    (localEv.members || []).forEach((m) => memberMap.set(m.id, m));
+    merged.members = Array.from(memberMap.values());
+
+    // Unir recetas e ingredientes custom por ID
+    const recMap = new Map();
+    (remoteEv.customRecipes || []).forEach((r) => recMap.set(r.id, r));
+    (localEv.customRecipes || []).forEach((r) => recMap.set(r.id, r));
+    merged.customRecipes = Array.from(recMap.values());
+
+    const ingMap = new Map();
+    (remoteEv.customIngredients || []).forEach((i) => ingMap.set(i.id, i));
+    (localEv.customIngredients || []).forEach((i) => ingMap.set(i.id, i));
+    merged.customIngredients = Array.from(ingMap.values());
+
+    // Contributions: preservar los aportes de todos y actualizar los del usuario actual
+    merged.contributions = { ...(remoteEv.contributions || {}) };
+    if (localMemberId && localEv.contributions && localEv.contributions[localMemberId]) {
+      merged.contributions[localMemberId] = { ...localEv.contributions[localMemberId] };
+    } else if (localEv.contributions) {
+      Object.entries(localEv.contributions).forEach(([k, v]) => {
+        merged.contributions[k] = { ...v };
+      });
+    }
+
+    merged.updatedAt = new Date().toISOString();
+    return merged;
+  }
+
+  async function pushEventCloud(ev, localMemberId = null) {
+    const sb = getSupabase();
+    if (!sb) return { ok: false, offline: true };
+    try {
+      // Leer último estado remoto breve para hacer merge de aportes de otros
+      const { data: existing } = await sb
+        .from('fiestas')
+        .select('data')
+        .eq('code', ev.code)
+        .maybeSingle();
+
+      const payload = existing && existing.data
+        ? mergeEvents(migrateLegacyEvent(existing.data), ev, localMemberId)
+        : ev;
+
+      const { error } = await sb
+        .from('fiestas')
+        .upsert({
+          code: ev.code,
+          data: payload,
+          updated_at: new Date().toISOString()
+        });
+
+      if (error) {
+        console.warn('Supabase upsert error:', error);
+        return { ok: false, error };
+      }
+      return { ok: true, data: payload };
+    } catch (err) {
+      console.warn('Supabase push exception:', err);
+      return { ok: false, error: err };
+    }
+  }
+
+  async function fetchEventCloud(rawCode) {
+    const sb = getSupabase();
+    const code = normalizeCode(rawCode);
+    if (!sb || !code) return null;
+    try {
+      const { data, error } = await sb
+        .from('fiestas')
+        .select('data')
+        .eq('code', code)
+        .maybeSingle();
+      if (error || !data || !data.data) return null;
+      return migrateLegacyEvent(data.data);
+    } catch (err) {
+      console.warn('Supabase fetch exception:', err);
+      return null;
+    }
+  }
+
+  function subscribeEventCloud(code, onRemoteUpdate) {
+    const sb = getSupabase();
+    if (realtimeChannel) {
+      try { sb?.removeChannel(realtimeChannel); } catch {}
+      realtimeChannel = null;
+    }
+    if (!sb || !code) return;
+
+    realtimeChannel = sb
+      .channel('fiesta_' + code)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'fiestas', filter: `code=eq.${code}` },
+        (payload) => {
+          if (payload.new && payload.new.data) {
+            onRemoteUpdate(migrateLegacyEvent(payload.new.data));
+          }
+        }
+      )
+      .subscribe();
+  }
+
+  /* ---------- LINK COMPARTIBLE (EN VIVO ?fiesta=CODE O FALLBACK #ev=...) ---------- */
   function bytesToBase64Url(bytes) {
     let bin = '';
     for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
@@ -89,70 +275,35 @@
     return bytes;
   }
 
-  function compactEventForShare(ev) {
-    // Limpiar ceros del inventario y del plan para que el link sea bien cortito
-    const inv = {};
-    Object.entries(ev.inventory || {}).forEach(([k, v]) => {
-      if (v > 0) inv[k] = v;
-    });
-    const plan = {};
-    Object.entries(ev.plan || {}).forEach(([k, v]) => {
-      if (v > 0) plan[k] = v;
-    });
-    return {
-      v: 1,
-      id: ev.id,
-      n: ev.name,
-      t: ev.theme,
-      p: ev.planPeople || 8,
-      i: inv,
-      ci: ev.customIngredients || [],
-      cr: ev.customRecipes || [],
-      pl: plan,
-      s: ev.shoppingList || [],
-      m: ev.members || []
-    };
-  }
-
-  function expandSharedEvent(c) {
-    return {
-      id: c.id || uid('ev'),
-      name: c.n || 'Evento compartido',
-      theme: c.t || 'navidad',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      planPeople: c.p || 8,
-      inventory: c.i || {},
-      customIngredients: Array.isArray(c.ci) ? c.ci : [],
-      customRecipes: Array.isArray(c.cr) ? c.cr : [],
-      plan: c.pl || {},
-      shoppingList: Array.isArray(c.s) ? c.s : [],
-      members: Array.isArray(c.m) ? c.m : []
-    };
-  }
-
   async function buildShareUrl(ev) {
-    const payload = JSON.stringify(compactEventForShare(ev));
-    const encoded = new TextEncoder().encode(payload);
+    const base = window.location.origin + window.location.pathname;
+    if (isCloudEnabled()) {
+      return `${base}?fiesta=${encodeURIComponent(ev.code)}`;
+    }
+    // Fallback sin nube: embebe la fiesta en el hash
+    const encoded = new TextEncoder().encode(JSON.stringify(ev));
     let token = '';
-
     if (typeof CompressionStream !== 'undefined') {
       try {
         const cs = new CompressionStream('deflate-raw');
         const writer = cs.writable.getWriter();
         writer.write(encoded);
         writer.close();
-        const compressedBuf = await new Response(cs.readable).arrayBuffer();
-        token = 'z1.' + bytesToBase64Url(new Uint8Array(compressedBuf));
-      } catch (e) {
-        token = 'j1.' + bytesToBase64Url(encoded);
+        const buf = await new Response(cs.readable).arrayBuffer();
+        token = 'z2.' + bytesToBase64Url(new Uint8Array(buf));
+      } catch {
+        token = 'j2.' + bytesToBase64Url(encoded);
       }
     } else {
-      token = 'j1.' + bytesToBase64Url(encoded);
+      token = 'j2.' + bytesToBase64Url(encoded);
     }
-
-    const base = window.location.href.split('#')[0];
     return `${base}#ev=${token}`;
+  }
+
+  function getInviteCodeFromUrl() {
+    const params = new URLSearchParams(window.location.search);
+    const c = params.get('fiesta');
+    return c ? normalizeCode(c) : null;
   }
 
   async function parseEventFromHash() {
@@ -161,36 +312,41 @@
     const token = hash.slice(4);
     try {
       let jsonStr = '';
-      if (token.startsWith('z1.') && typeof DecompressionStream !== 'undefined') {
+      if ((token.startsWith('z2.') || token.startsWith('z1.')) && typeof DecompressionStream !== 'undefined') {
         const bytes = base64UrlToBytes(token.slice(3));
         const ds = new DecompressionStream('deflate-raw');
         const writer = ds.writable.getWriter();
         writer.write(bytes);
         writer.close();
-        const decompressedBuf = await new Response(ds.readable).arrayBuffer();
-        jsonStr = new TextDecoder().decode(decompressedBuf);
-      } else if (token.startsWith('j1.')) {
+        const buf = await new Response(ds.readable).arrayBuffer();
+        jsonStr = new TextDecoder().decode(buf);
+      } else if (token.startsWith('j2.') || token.startsWith('j1.')) {
         const bytes = base64UrlToBytes(token.slice(3));
         jsonStr = new TextDecoder().decode(bytes);
       } else {
         return null;
       }
-      const compact = JSON.parse(jsonStr);
-      return expandSharedEvent(compact);
+      return migrateLegacyEvent(JSON.parse(jsonStr));
     } catch (err) {
-      console.warn('No se pudo leer el link compartido:', err);
+      console.warn('Error leyendo link compartido:', err);
       return null;
     }
   }
 
   global.MANADA_STORAGE = {
     uid,
+    generateCode,
+    normalizeCode,
+    isCloudEnabled,
     createEmptyEvent,
-    createInitialState,
     loadState,
-    saveState,
+    saveStateLocal,
     clearAllStorage,
+    pushEventCloud,
+    fetchEventCloud,
+    subscribeEventCloud,
     buildShareUrl,
+    getInviteCodeFromUrl,
     parseEventFromHash
   };
 })(window);

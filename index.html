@@ -4,135 +4,131 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Recetario de Tragos — La Manada</title>
-  <meta name="description" content="Recetario interactivo de tragos en familia: recetas, inventario de botellas, qué podés preparar, paso a paso en vaso o jarra y lista de compras por integrante." />
+  <meta name="description" content="Barra y recetario familiar de tragos: organizá fiestas, cargá qué botellas hay, mirá qué tragos salen paso a paso y repartí las compras." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Dancing+Script:wght@600;700&family=Lora:ital,wght@0,400;0,600;1,400&family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=2" />
+  <link rel="stylesheet" href="css/styles.css?v=3" />
 </head>
 <body>
-  <!-- ================= HEADER SUPERIOR ================= -->
+  <!-- ================= HEADER SUPERIOR LIMPIO ================= -->
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="brand-group">
+      <!-- Izquierda: cambia según si estás en Fiestas o adentro de una Fiesta -->
+      <div class="brand-group" id="headerLeftHome">
         <div class="brand-title-wrap">
-          <h1 class="brand-title" id="headerBrandTitle">Cócteles Navideños</h1>
-          <button type="button" class="brand-event-pill" id="btnOpenEvents" title="Cambiar o guardar festividad">
-            <span id="headerEventEmoji">🎄</span>
-            <span id="headerEventName">Navidad 2026</span>
-            <span>▾</span>
-          </button>
+          <h1 class="brand-title">La Manada · Tragos</h1>
+          <span class="sync-badge" id="syncStatusBadge">📱 Modo local</span>
         </div>
       </div>
 
+      <div class="brand-group" id="headerLeftEvent" hidden>
+        <button type="button" class="back-pill-btn" id="btnBackHome" title="Volver a Mis Fiestas">
+          ← Fiestas
+        </button>
+        <div class="brand-title-wrap" style="min-width:0;">
+          <div class="event-header-name" id="headerEventName">Navidad 2026</div>
+          <div class="event-header-code">
+            <span id="headerEventEmoji">🎄</span>
+            Código: <strong id="headerEventCode">NAVI-202</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- Derecha: solo acciones esenciales -->
       <div class="topbar-actions">
-        <button type="button" class="icon-pill-btn accent" id="btnShareLink" title="Copiar link o mandar por WhatsApp">
-          <span>🔗</span><span class="hide-xs">Compartir</span>
+        <button type="button" class="icon-pill-btn accent" id="btnShareLink" hidden title="Invitar familia con link o código">
+          <span>🔗</span><span>Invitar</span>
         </button>
-        <button type="button" class="icon-pill-btn" id="btnOpenEventsTop" title="Festividades guardadas y temas">
-          <span>🗓️</span><span class="hide-xs">Eventos</span>
-        </button>
-        <button type="button" class="icon-pill-btn danger" id="btnOpenClear" title="Borrar historial">
-          <span>🗑️</span>
+        <button type="button" class="icon-pill-btn" id="btnOpenSettings" hidden title="Tema y opciones de la fiesta">
+          <span>⚙️</span>
         </button>
         <button type="button" class="profile-chip" id="btnOpenProfile" title="Cambiar tu nombre o mascota">
           <span class="mini-pet" id="headerUserPet"></span>
-          <span id="headerUserName">Elegí tu perfil</span>
+          <span id="headerUserName">¿Quién sos?</span>
         </button>
       </div>
     </div>
 
-    <!-- Navegación Desktop -->
-    <nav class="desktop-nav" aria-label="Secciones principales">
-      <button type="button" class="nav-tab active" data-tab="recetario">
-        <span>📖</span> Recetario
+    <!-- Navegación Desktop: SOLO 3 PESTAÑAS CLARAS (visible adentro de una fiesta) -->
+    <nav class="desktop-nav desktop-nav-3" id="desktopNav" aria-label="Secciones de la fiesta" hidden>
+      <button type="button" class="nav-tab active" data-tab="barra">
+        <span>🍾</span> 1. Qué tenemos <span class="nav-badge" id="badgeBarraDesktop" hidden>0</span>
       </button>
-      <button type="button" class="nav-tab" data-tab="barra">
-        <span>🍾</span> Mi Barra <span class="nav-badge" id="badgeBarraDesktop" hidden>0</span>
-      </button>
-      <button type="button" class="nav-tab" data-tab="disponibles">
-        <span>✨</span> ¿Qué puedo hacer? <span class="nav-badge" id="badgeReadyDesktop" hidden>0</span>
-      </button>
-      <button type="button" class="nav-tab" data-tab="preparar">
-        <span>🫗</span> Paso a Paso
+      <button type="button" class="nav-tab" data-tab="tragos">
+        <span>🍸</span> 2. Tragos <span class="nav-badge" id="badgeReadyDesktop" hidden>0</span>
       </button>
       <button type="button" class="nav-tab" data-tab="compras">
-        <span>🛒</span> Plan y Compras <span class="nav-badge" id="badgeShopDesktop" hidden>0</span>
+        <span>🛒</span> 3. Compras <span class="nav-badge" id="badgeShopDesktop" hidden>0</span>
       </button>
     </nav>
   </header>
 
-  <!-- ================= CONTENIDO PRINCIPAL ================= -->
-  <main class="app-main">
-    <!-- ========== PESTAÑA 1: RECETARIO ========== -->
-    <section id="tab-recetario" class="tab-panel active" aria-label="Recetario de tragos">
-      <!-- Portada estilo PDF con marcos en las esquinas -->
-      <div class="framed-paper hero-cover">
-        <span class="corner-deco corner-tl"></span>
-        <span class="corner-deco corner-tr"></span>
-        <span class="corner-deco corner-bl"></span>
-        <span class="corner-deco corner-br"></span>
+  <!-- ================= CAPA 0: MIS FIESTAS (INICIO SIMPLE) ================= -->
+  <main class="app-main" id="view-home">
+    <section class="framed-paper home-hero">
+      <span class="corner-deco corner-tl"></span>
+      <span class="corner-deco corner-tr"></span>
+      <span class="corner-deco corner-bl"></span>
+      <span class="corner-deco corner-br"></span>
 
-        <div class="hero-ornament" id="heroOrnamentTop"></div>
-        <h2 class="hero-title" id="heroTitle">Cócteles Navideños</h2>
-        <p class="hero-subtitle" id="heroSubtitle">RECETARIO DE TRAGOS</p>
+      <div class="hero-ornament" id="homeOrnament"></div>
+      <h2 class="hero-title" style="font-size: clamp(2.1rem, 6vw, 3.2rem);">Recetario de La Manada</h2>
+      <p class="hero-subtitle" style="margin-bottom: 12px;">BARRA COMPARTIDA EN FAMILIA</p>
 
-        <div class="hero-art-box">
-          <img id="heroCoverImg" class="hero-art-img" src="assets/pdf/cover-papanoel.png" alt="Ilustración de portada" />
-        </div>
-
-        <p class="hero-tagline" id="heroTagline">Preparados en jarra, para compartir</p>
-        <div class="hero-ornament" id="heroOrnamentBottom"></div>
-
-        <!-- Selector rápido de tema / ocasión -->
-        <div class="theme-switcher-row" id="themeSwitcherRow" aria-label="Cambiar ocasión y estilo"></div>
+      <div class="home-hero-art">
+        <img id="homeCoverImg" src="assets/pdf/cover-papanoel.png" alt="Portada navideña" class="hero-art-img" />
       </div>
 
-      <div class="section-header-bar">
-        <div>
-          <h3 class="section-heading">Todas las recetas</h3>
-          <p class="section-lead">Recetas del cuaderno + clásicos argentinos fáciles de conseguir acá.</p>
-        </div>
-        <button type="button" class="btn btn-accent" id="btnAddRecipe">
-          <span>＋</span> Agregar trago
+      <p class="hero-tagline" style="margin-bottom: 18px;">Elegí una fiesta para entrar, o unite a la que armó tu familia</p>
+
+      <div class="home-primary-actions">
+        <button type="button" class="btn btn-primary" id="btnOpenNewEvent">
+          ＋ Crear nueva fiesta
         </button>
-      </div>
-
-      <div class="filter-bar">
-        <div class="search-row">
-          <div class="search-input-wrap">
-            <input type="search" id="recipeSearchInput" class="input-text" placeholder="🔍 Buscar trago o ingrediente (ej: mojito, fernet, aperol)..." />
-          </div>
-        </div>
-        <div class="pills-scroll" id="recipeCategoryPills"></div>
-      </div>
-
-      <div id="recipesContainer"></div>
-
-      <!-- Cierre ilustrado de La Manada (igual que la última página del PDF) -->
-      <div class="framed-paper manada-footer">
-        <span class="corner-deco corner-tl"></span>
-        <span class="corner-deco corner-tr"></span>
-        <span class="corner-deco corner-bl"></span>
-        <span class="corner-deco corner-br"></span>
-        <div class="hero-ornament" id="footerOrnamentTop"></div>
-        <h3 class="hero-title" style="font-size: 2.3rem;" id="footerGreeting">¡Felices fiestas!</h3>
-        <p class="hero-tagline" style="margin-top: 2px;">de parte de toda la manada</p>
-        <div class="manada-showcase" id="manadaFooterShowcase"></div>
-        <p class="hero-tagline" style="margin-bottom: 6px;">¡Salud!</p>
-        <div class="hero-ornament" id="footerOrnamentBottom"></div>
+        <button type="button" class="btn btn-accent" id="btnOpenJoinCode">
+          🔑 Unirme con código
+        </button>
       </div>
     </section>
 
-    <!-- ========== PESTAÑA 2: MI BARRA (INVENTARIO) ========== -->
-    <section id="tab-barra" class="tab-panel" aria-label="Mi Barra de botellas">
+    <div class="section-divider"><span>[ MIS FIESTAS ]</span></div>
+    <div class="events-cards-grid" id="homeEventsGrid"></div>
+
+    <!-- Cierre de la manada -->
+    <section class="framed-paper manada-footer">
+      <span class="corner-deco corner-tl"></span>
+      <span class="corner-deco corner-tr"></span>
+      <span class="corner-deco corner-bl"></span>
+      <span class="corner-deco corner-br"></span>
+      <p class="hero-tagline" style="margin:0 0 10px;">Toda la manada te espera 🥂</p>
+      <div class="manada-showcase" id="homeManadaShowcase"></div>
+    </section>
+  </main>
+
+  <!-- ================= CAPA 1: ADENTRO DE UNA FIESTA (3 PESTAÑAS) ================= -->
+  <main class="app-main" id="view-event" hidden>
+    <!-- Banner compacto de la fiesta actual -->
+    <div class="event-mini-banner" id="eventMiniBanner">
+      <div class="event-mini-left">
+        <img id="eventMiniCover" src="assets/pdf/cover-papanoel.png" alt="" class="event-mini-thumb" />
+        <div>
+          <div class="event-mini-title" id="eventBannerTitle">Cócteles Navideños</div>
+          <div class="event-mini-sub" id="eventBannerSub">Cargá lo que hay en la mesa y mirá qué tragos salen</div>
+        </div>
+      </div>
+      <div class="event-members-strip" id="eventMembersStrip"></div>
+    </div>
+
+    <!-- ========== PESTAÑA 1: QUÉ TENEMOS (BARRA COMPARTIDA) ========== -->
+    <section id="tab-barra" class="tab-panel active" aria-label="Qué tenemos en la barra">
       <div class="section-header-bar">
         <div>
-          <h2 class="section-heading">Mi Barra</h2>
-          <p class="section-lead">Marcá cuánto tenés de cada botella (¼, ½, ¾, 1 o más) para ver qué tragos salen.</p>
+          <h2 class="section-heading">¿Qué tenemos?</h2>
+          <p class="section-lead">Sumá las botellas que traés o ya hay en casa. Todos ven el total de la fiesta.</p>
         </div>
-        <button type="button" class="btn btn-accent" id="btnAddBottle">
-          <span>＋</span> Agregar botella / gaseosa
+        <button type="button" class="btn btn-outline btn-sm" id="btnAddBottle">
+          ＋ Otra botella / gaseosa
         </button>
       </div>
 
@@ -140,128 +136,113 @@
         <div class="bar-stats">
           <div class="stat-item">
             <span class="stat-num" id="statBottleCount">0</span>
-            <span class="stat-label">Con stock</span>
+            <span class="stat-label">Ingredientes hay</span>
           </div>
           <div class="stat-item">
             <span class="stat-num" id="statReadyDrinks">0</span>
-            <span class="stat-label">Tragos listos ya</span>
+            <span class="stat-label">Tragos salen ya</span>
           </div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button type="button" class="btn btn-outline btn-sm" id="btnQuickBasics">🧊 Tengo básicos (hielo/azúcar/limón)</button>
-          <button type="button" class="btn btn-primary btn-sm" id="btnGoAvailable">Ver qué puedo hacer →</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btnQuickBasics">🧊 Sumar básicos</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btnGoTragos">Ver qué tragos salen →</button>
         </div>
       </div>
 
       <div class="filter-bar">
-        <div class="search-row">
-          <div class="search-input-wrap">
-            <input type="search" id="barSearchInput" class="input-text" placeholder="🔍 Buscar botella, gaseosa o fruta (ej: gancia, ron, tequila)..." />
-          </div>
-        </div>
+        <input type="search" id="barSearchInput" class="input-text" placeholder="🔍 Buscar gin, fernet, gancia, coca, limones..." />
         <div class="pills-scroll" id="barCategoryPills">
           <button type="button" class="filter-pill active" data-barcat="all">Todo</button>
+          <button type="button" class="filter-pill" data-barcat="in_stock">✅ Lo que ya hay</button>
           <button type="button" class="filter-pill" data-barcat="alcohol">🍾 Alcoholes</button>
           <button type="button" class="filter-pill" data-barcat="mixer">🥤 Gaseosas y Jugos</button>
-          <button type="button" class="filter-pill" data-barcat="extra">🍋 Frutas, Hielo y Extras</button>
-          <button type="button" class="filter-pill" data-barcat="in_stock">✅ Solo lo que tengo</button>
+          <button type="button" class="filter-pill" data-barcat="extra">🍋 Hielo y Frutas</button>
         </div>
       </div>
 
       <div id="inventoryContainer"></div>
     </section>
 
-    <!-- ========== PESTAÑA 3: ¿QUÉ PUEDO HACER? ========== -->
-    <section id="tab-disponibles" class="tab-panel" aria-label="Qué tragos puedo hacer">
+    <!-- ========== PESTAÑA 2: TRAGOS (RECETAS + DISPONIBLES + PASO A PASO AL TOCAR) ========== -->
+    <section id="tab-tragos" class="tab-panel" aria-label="Tragos y recetas">
       <div class="section-header-bar">
         <div>
-          <h2 class="section-heading">¿Qué puedo hacer?</h2>
-          <p class="section-lead">Recetas cruzadas con tu barra: en <strong>negro</strong> lo que ya tenés, en <strong style="color:#c61920;">rojo</strong> lo que te falta.</p>
+          <h2 class="section-heading">Tragos</h2>
+          <p class="section-lead">En <strong>negro</strong> lo que ya hay, en <strong style="color:#c61920;">rojo</strong> lo que falta. Tocá cualquiera para el paso a paso.</p>
         </div>
-        <button type="button" class="btn btn-outline btn-sm" id="btnBackToBar">🍾 Ajustar Mi Barra</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btnAddRecipe">
+          ＋ Agregar receta
+        </button>
       </div>
 
-      <!-- Sección A: Tenés todo para hacerlos ya -->
+      <div class="filter-bar">
+        <input type="search" id="recipeSearchInput" class="input-text" placeholder="🔍 Buscar mojito, gin tonic, fernet, aperol..." />
+        <div class="pills-scroll" id="recipeCategoryPills"></div>
+      </div>
+
+      <!-- Bloque A: Salen ahora -->
       <div class="avail-banner ready">
         <div>
-          <h3>✅ Podés hacerlos ahora mismo (<span id="readyCountLabel">0</span>)</h3>
-          <p>Tenés todos los ingredientes y los mililitros necesarios en tu barra.</p>
+          <h3>✅ Salen ahora con lo que hay (<span id="readyCountLabel">0</span>)</h3>
+          <p>Tocá un trago para elegir vaso o jarra y prepararlo paso a paso.</p>
         </div>
       </div>
       <div class="recipes-grid" id="readyRecipesGrid"></div>
 
-      <!-- Sección B: Te falta algún ingrediente -->
-      <div class="avail-banner partial" style="margin-top: 26px;">
+      <!-- Bloque B: Te falta poquito / resto de recetas -->
+      <div class="avail-banner partial" style="margin-top: 24px;">
         <div>
           <h3>🛒 Te falta algún ingrediente (<span id="missingCountLabel">0</span>)</h3>
-          <p>Ordenados primero los que están a 1 solo ingrediente de poder hacerse.</p>
+          <p>Primero aparecen los que están a 1 solo ingrediente de poder hacerse.</p>
         </div>
       </div>
       <div class="recipes-grid" id="missingRecipesGrid"></div>
     </section>
 
-    <!-- ========== PESTAÑA 4: PASO A PASO ========== -->
-    <section id="tab-preparar" class="tab-panel" aria-label="Preparar trago paso a paso">
+    <!-- ========== PESTAÑA 3: COMPRAS (LISTA SIMPLE + MI LISTA + CALCULADOR OPCIONAL) ========== -->
+    <section id="tab-compras" class="tab-panel" aria-label="Lista de compras familiar">
       <div class="section-header-bar">
         <div>
-          <h2 class="section-heading">Preparar Paso a Paso</h2>
-          <p class="section-lead">Elegí el trago, después el vaso o jarra, y seguí los pasos exactos.</p>
+          <h2 class="section-heading">Compras</h2>
+          <p class="section-lead">Tocá <strong>"Lo llevo yo"</strong> para repartir qué trae cada uno y no comprar repetido.</p>
         </div>
+        <button type="button" class="btn btn-accent btn-sm" id="btnOpenPlanner">
+          🧮 Calcular por tragos y personas
+        </button>
       </div>
 
-      <div class="wizard-steps-bar">
-        <div class="wizard-step-pill active" id="wizPill1">1. Elegí el trago</div>
-        <div class="wizard-step-pill" id="wizPill2">2. Vaso o Jarra</div>
-        <div class="wizard-step-pill" id="wizPill3">3. Paso a paso</div>
+      <!-- Formulario rápido para agregar algo -->
+      <div class="framed-paper" style="padding:14px; margin-bottom:14px;">
+        <form id="formAddShopItem" class="shop-quick-form">
+          <input type="text" id="newShopName" class="input-text" placeholder="Agregar a la lista (ej: Hielo 3kg, Campari, Vasos...)" required />
+          <input type="text" id="newShopQty" class="input-text" placeholder="Cantidad (ej: 2 bolsas)" />
+          <button type="submit" class="btn btn-primary">＋ Sumar</button>
+        </form>
       </div>
 
-      <div id="wizardBody" class="framed-paper">
-        <span class="corner-deco corner-tl"></span>
-        <span class="corner-deco corner-tr"></span>
-        <span class="corner-deco corner-bl"></span>
-        <span class="corner-deco corner-br"></span>
-        <div id="wizardContent"></div>
-      </div>
-    </section>
-
-    <!-- ========== PESTAÑA 5: PLAN, COMPRAS Y LA MANADA ========== -->
-    <section id="tab-compras" class="tab-panel" aria-label="Planificador, compras y lista por integrante">
-      <div class="section-header-bar">
-        <div>
-          <h2 class="section-heading">Plan y Compras</h2>
-          <p class="section-lead">Calculá qué comprar según los tragos y personas, y repartí la lista entre la familia.</p>
-        </div>
+      <!-- Filtros simples de la lista -->
+      <div class="pills-scroll" id="shopFilterPills" style="margin-bottom:14px;">
+        <button type="button" class="filter-pill active" data-shopfilter="all">Todos (<span id="shopCountAll">0</span>)</button>
+        <button type="button" class="filter-pill" data-shopfilter="mine">🐾 Solo lo mío (<span id="shopCountMine">0</span>)</button>
+        <button type="button" class="filter-pill" data-shopfilter="unassigned">⚠️ Sin asignar (<span id="shopCountUnassigned">0</span>)</button>
+        <button type="button" class="filter-pill" data-shopfilter="by_member">👥 Por integrante</button>
       </div>
 
-      <div class="subtabs-bar" role="tablist">
-        <button type="button" class="subtab-btn active" data-subtab="plan">🍸 1. Plan de Tragos</button>
-        <button type="button" class="subtab-btn" data-subtab="lista">🛒 2. Lista General</button>
-        <button type="button" class="subtab-btn" data-subtab="manada">🐾 3. Por Integrante</button>
-      </div>
-
-      <div id="comprasSubtabContent"></div>
+      <div id="shoppingContainer"></div>
     </section>
   </main>
 
-  <!-- ================= NAVEGACIÓN INFERIOR MÓVIL ================= -->
-  <nav class="mobile-nav" aria-label="Navegación móvil">
-    <button type="button" class="nav-tab active" data-tab="recetario">
-      <span class="tab-icon">📖</span>
-      <span>Recetas</span>
-    </button>
-    <button type="button" class="nav-tab" data-tab="barra">
+  <!-- ================= NAVEGACIÓN INFERIOR MÓVIL: SOLO 3 TABS ================= -->
+  <nav class="mobile-nav mobile-nav-3" id="mobileNav" aria-label="Navegación móvil" hidden>
+    <button type="button" class="nav-tab active" data-tab="barra">
       <span class="tab-icon">🍾</span>
-      <span>Mi Barra</span>
+      <span>Qué tenemos</span>
       <span class="nav-badge" id="badgeBarraMobile" hidden>0</span>
     </button>
-    <button type="button" class="nav-tab" data-tab="disponibles">
-      <span class="tab-icon">✨</span>
-      <span>Qué hacer</span>
+    <button type="button" class="nav-tab" data-tab="tragos">
+      <span class="tab-icon">🍸</span>
+      <span>Tragos</span>
       <span class="nav-badge" id="badgeReadyMobile" hidden>0</span>
-    </button>
-    <button type="button" class="nav-tab" data-tab="preparar">
-      <span class="tab-icon">🫗</span>
-      <span>Paso a paso</span>
     </button>
     <button type="button" class="nav-tab" data-tab="compras">
       <span class="tab-icon">🛒</span>
@@ -270,34 +251,152 @@
     </button>
   </nav>
 
-  <!-- ================= MODAL: INGRESO RÁPIDO (NOMBRE + AVATAR MANADA) ================= -->
+  <!-- ================= CAPA 2 MODAL: PASO A PASO DE UN TRAGO ================= -->
+  <div class="modal-backdrop" id="modalDrinkDetail" role="dialog" aria-modal="true" aria-labelledby="drinkDetailTitle">
+    <div class="modal-box modal-box-lg">
+      <div class="modal-header">
+        <h3 class="modal-title" id="drinkDetailTitle">Preparar trago</h3>
+        <button type="button" class="modal-close" data-close-modal="modalDrinkDetail" aria-label="Cerrar">✕</button>
+      </div>
+      <div id="drinkDetailBody"></div>
+    </div>
+  </div>
+
+  <!-- ================= CAPA 2 MODAL: CALCULADOR DE COMPRAS POR TRAGOS ================= -->
+  <div class="modal-backdrop" id="modalPlanner" role="dialog" aria-modal="true" aria-labelledby="plannerTitle">
+    <div class="modal-box modal-box-lg">
+      <div class="modal-header">
+        <h3 class="modal-title" id="plannerTitle">Calcular Compras</h3>
+        <button type="button" class="modal-close" data-close-modal="modalPlanner" aria-label="Cerrar">✕</button>
+      </div>
+      <p class="section-lead" style="margin:0 0 12px;">
+        Elegí qué tragos planean hacer y cuántos vasos/jarras. Descontamos lo que ya hay en <strong>Qué tenemos</strong> y te decimos qué falta comprar.
+      </p>
+      <div id="plannerBody"></div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: INGRESO RÁPIDO (NOMBRE + MASCOTA) ================= -->
   <div class="modal-backdrop" id="modalProfile" role="dialog" aria-modal="true" aria-labelledby="modalProfileTitle">
     <div class="modal-box">
       <div class="modal-header">
         <h3 class="modal-title" id="modalProfileTitle">¡Hola! ¿Quién sos?</h3>
         <button type="button" class="modal-close" data-close-modal="modalProfile" aria-label="Cerrar">✕</button>
       </div>
-      <p class="section-lead" style="margin-top:0; margin-bottom:14px;">
-        Sin contraseñas ni vueltas: poné tu nombre y elegí tu mascota de la manada para entrar y anotar lo que traés.
+      <p class="section-lead" style="margin:0 0 12px;">
+        Sin contraseñas ni mail: poné tu nombre y elegí tu mascota para sumar tus botellas y anotar qué traés.
       </p>
-
-      <div id="existingMembersPickWrap" style="margin-bottom:14px;"></div>
-
+      <div id="existingMembersPickWrap" style="margin-bottom:12px;"></div>
       <form id="formProfile">
         <div class="form-group">
           <label class="form-label" for="profileNameInput">Tu nombre o apodo</label>
-          <input type="text" id="profileNameInput" class="input-text" placeholder="Ej: Lucía, Tío Jorge, Mamá..." required maxlength="30" />
+          <input type="text" id="profileNameInput" class="input-text" placeholder="Ej: Lucía, Tía Ana, Mamá..." required maxlength="30" />
         </div>
-
         <div class="form-group">
-          <label class="form-label">Elegí tu avatar de la manada</label>
-          <div class="manada-showcase" id="profilePetGrid" style="grid-template-columns: repeat(3, 1fr); gap:10px; margin:8px 0;"></div>
+          <label class="form-label">Elegí tu mascota de la manada</label>
+          <div class="manada-showcase" id="profilePetGrid" style="grid-template-columns: repeat(3, 1fr); gap:8px; margin:8px 0;"></div>
         </div>
-
-        <button type="submit" class="btn btn-primary" style="width:100%;">
-          ¡Entrar a la barra! 🥂
-        </button>
+        <button type="submit" class="btn btn-primary" style="width:100%;">¡Listo, entrar! 🥂</button>
       </form>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: CREAR NUEVA FIESTA ================= -->
+  <div class="modal-backdrop" id="modalNewEvent" role="dialog" aria-modal="true" aria-labelledby="modalNewEventTitle">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modalNewEventTitle">Crear nueva fiesta</h3>
+        <button type="button" class="modal-close" data-close-modal="modalNewEvent" aria-label="Cerrar">✕</button>
+      </div>
+      <form id="formNewEvent">
+        <div class="form-group">
+          <label class="form-label" for="newEventName">Nombre de la fiesta</label>
+          <input type="text" id="newEventName" class="input-text" placeholder="Ej: Navidad 2026, Año Nuevo, Asado del domingo..." required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="newEventTheme">Ocasión (paleta y vestimenta de las mascotas)</label>
+          <select id="newEventTheme" class="input-select"></select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="newEventCode">Código para invitar (opcional)</label>
+          <input type="text" id="newEventCode" class="input-text" placeholder="Dejalo vacío para generar uno solo (ej: COPES26)" maxlength="16" />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Crear fiesta y entrar 🎉</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: UNIRME CON CÓDIGO ================= -->
+  <div class="modal-backdrop" id="modalJoinCode" role="dialog" aria-modal="true" aria-labelledby="modalJoinTitle">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modalJoinTitle">Unirme a una fiesta</h3>
+        <button type="button" class="modal-close" data-close-modal="modalJoinCode" aria-label="Cerrar">✕</button>
+      </div>
+      <p class="section-lead" style="margin:0 0 12px;">
+        Ingresá el código que te pasó quien armó la fiesta (ej: <strong>NAVI-482</strong>) para ver lo que ya hay y aportar tus cosas.
+      </p>
+      <form id="formJoinCode">
+        <div class="form-group">
+          <label class="form-label" for="joinCodeInput">Código de la fiesta</label>
+          <input type="text" id="joinCodeInput" class="input-text" style="text-transform:uppercase; font-weight:700; letter-spacing:0.1em;" placeholder="Ej: NAVI-482" required />
+        </div>
+        <button type="submit" class="btn btn-accent" style="width:100%;">Buscar y unirme 🔑</button>
+      </form>
+      <p class="helper-note" id="joinCodeHint" style="margin-top:10px;"></p>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: INVITAR / COMPARTIR ================= -->
+  <div class="modal-backdrop" id="modalShare" role="dialog" aria-modal="true" aria-labelledby="modalShareTitle">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modalShareTitle">Invitar a la familia</h3>
+        <button type="button" class="modal-close" data-close-modal="modalShare" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="share-code-card">
+        <span style="font-size:0.78rem; color:var(--ink-muted); font-weight:700;">CÓDIGO DE LA FIESTA</span>
+        <strong class="share-code-big" id="shareCodeBig">NAVI-202</strong>
+      </div>
+      <p class="section-lead" style="margin:10px 0 12px;" id="shareDescText"></p>
+      <div class="form-group">
+        <label class="form-label" for="shareLinkField">Link directo para mandar por WhatsApp</label>
+        <input type="text" id="shareLinkField" class="input-text" readonly />
+      </div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-primary" id="btnCopyShareLink" style="flex:1;">📋 Copiar link</button>
+        <a id="btnShareWhatsApp" class="btn btn-accent" href="#" target="_blank" rel="noopener" style="flex:1;">💬 WhatsApp</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: AJUSTES DE LA FIESTA (TEMAS Y BORRAR) ================= -->
+  <div class="modal-backdrop" id="modalSettings" role="dialog" aria-modal="true" aria-labelledby="modalSettingsTitle">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modalSettingsTitle">Opciones de la fiesta</h3>
+        <button type="button" class="modal-close" data-close-modal="modalSettings" aria-label="Cerrar">✕</button>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Cambiar tema y vestimenta de las mascotas</label>
+        <div class="theme-switcher-row" id="settingsThemeRow" style="justify-content:flex-start;"></div>
+      </div>
+
+      <hr style="border:none; border-top:1px solid var(--paper-border); margin:16px 0;" />
+
+      <div class="form-group">
+        <label class="form-label" style="color:var(--missing-color);">⚠️ Zona de borrado (permanente)</label>
+        <p class="helper-note" style="margin-bottom:10px;">Al confirmar, los datos se borran de forma permanente y no se pueden recuperar.</p>
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <button type="button" class="btn btn-outline" id="btnConfirmClearCurrent">
+            🧹 Vaciar botellas y compras de esta fiesta
+          </button>
+          <button type="button" class="btn btn-danger" id="btnConfirmClearAll">
+            🗑️ Borrar todo mi historial de este dispositivo
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -305,7 +404,7 @@
   <div class="modal-backdrop" id="modalAddRecipe" role="dialog" aria-modal="true" aria-labelledby="modalAddRecipeTitle">
     <div class="modal-box">
       <div class="modal-header">
-        <h3 class="modal-title" id="modalAddRecipeTitle">Nuevo Trago</h3>
+        <h3 class="modal-title" id="modalAddRecipeTitle">Agregar trago</h3>
         <button type="button" class="modal-close" data-close-modal="modalAddRecipe" aria-label="Cerrar">✕</button>
       </div>
       <form id="formAddRecipe">
@@ -313,34 +412,28 @@
           <label class="form-label" for="newRecipeName">Nombre del trago</label>
           <input type="text" id="newRecipeName" class="input-text" placeholder="Ej: Daiquiri de Frutilla, Fernet con Pomelo..." required />
         </div>
-
         <div class="form-group">
           <label class="form-label" for="newRecipeCategory">Categoría</label>
           <select id="newRecipeCategory" class="input-select"></select>
         </div>
-
         <div class="form-group">
-          <label class="form-label">Elegí el dibujito del vaso</label>
+          <label class="form-label">Dibujito del vaso</label>
           <div class="art-picker-grid" id="recipeArtPicker"></div>
         </div>
-
         <div class="form-group">
           <label class="form-label">Ingredientes para 1 vaso</label>
           <div id="newRecipeIngsList"></div>
-          <button type="button" class="btn btn-outline btn-sm" id="btnAddRecipeIngRow">＋ Sumar otro ingrediente</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btnAddRecipeIngRow">＋ Otro ingrediente</button>
         </div>
-
         <div class="form-group">
-          <label class="form-label" for="newRecipeNote">Tip o descripción cortita</label>
-          <input type="text" id="newRecipeNote" class="input-text" placeholder="Ej: Mucho hielo, mezclar suave y servir frío." />
+          <label class="form-label" for="newRecipeNote">Nota o tip cortito</label>
+          <input type="text" id="newRecipeNote" class="input-text" placeholder="Ej: Mucho hielo y revolver suave." />
         </div>
-
         <div class="form-group">
-          <label class="form-label" for="newRecipeSteps">Pasos de preparación (uno por renglón)</label>
-          <textarea id="newRecipeSteps" class="input-textarea" rows="3" placeholder="Llenar el vaso con hielo&#10;Servir el alcohol&#10;Completar con la gaseosa y revolver suave"></textarea>
+          <label class="form-label" for="newRecipeSteps">Pasos (uno por renglón)</label>
+          <textarea id="newRecipeSteps" class="input-textarea" rows="3" placeholder="Llenar con hielo&#10;Servir el alcohol&#10;Completar con la gaseosa"></textarea>
         </div>
-
-        <button type="submit" class="btn btn-accent" style="width:100%;">Guardar trago en el recetario</button>
+        <button type="submit" class="btn btn-accent" style="width:100%;">Guardar receta</button>
       </form>
     </div>
   </div>
@@ -349,15 +442,14 @@
   <div class="modal-backdrop" id="modalAddBottle" role="dialog" aria-modal="true" aria-labelledby="modalAddBottleTitle">
     <div class="modal-box">
       <div class="modal-header">
-        <h3 class="modal-title" id="modalAddBottleTitle">Nueva Botella o Ingrediente</h3>
+        <h3 class="modal-title" id="modalAddBottleTitle">Nueva botella o ingrediente</h3>
         <button type="button" class="modal-close" data-close-modal="modalAddBottle" aria-label="Cerrar">✕</button>
       </div>
       <form id="formAddBottle">
         <div class="form-group">
           <label class="form-label" for="newBottleName">Nombre</label>
-          <input type="text" id="newBottleName" class="input-text" placeholder="Ej: Licor de durazno, Paso de los Toros, Frutillas..." required />
+          <input type="text" id="newBottleName" class="input-text" placeholder="Ej: Licor de durazno, Paso de los Toros..." required />
         </div>
-
         <div class="form-group" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
           <div>
             <label class="form-label" for="newBottleCategory">Tipo</label>
@@ -368,111 +460,35 @@
             </select>
           </div>
           <div>
-            <label class="form-label" for="newBottleSize">Tamaño (ml o unidades)</label>
+            <label class="form-label" for="newBottleSize">Tamaño (ml / u.)</label>
             <input type="number" id="newBottleSize" class="input-text" value="750" min="1" required />
           </div>
         </div>
-
         <div class="form-group">
           <label class="form-label" for="newBottleUnit">Unidad</label>
           <select id="newBottleUnit" class="input-select">
-            <option value="ml">Mililitros (ml) — botellas / gaseosas</option>
-            <option value="u">Unidades — frutas / sobres</option>
-            <option value="porc">Porciones — hielo / mix</option>
+            <option value="ml">Mililitros (ml)</option>
+            <option value="u">Unidades</option>
+            <option value="porc">Porciones</option>
           </select>
         </div>
-
         <div class="form-group">
-          <label class="form-label">Elegí un dibujito representativo</label>
+          <label class="form-label">Dibujito</label>
           <div class="art-picker-grid" id="bottleArtPicker"></div>
         </div>
-
-        <button type="submit" class="btn btn-accent" style="width:100%;">Agregar a Mi Barra</button>
+        <button type="submit" class="btn btn-accent" style="width:100%;">Agregar a la barra</button>
       </form>
-    </div>
-  </div>
-
-  <!-- ================= MODAL: FESTIVIDADES GUARDADAS Y TEMAS ================= -->
-  <div class="modal-backdrop" id="modalEvents" role="dialog" aria-modal="true" aria-labelledby="modalEventsTitle">
-    <div class="modal-box">
-      <div class="modal-header">
-        <h3 class="modal-title" id="modalEventsTitle">Festividades Guardadas</h3>
-        <button type="button" class="modal-close" data-close-modal="modalEvents" aria-label="Cerrar">✕</button>
-      </div>
-      <p class="section-lead" style="margin-top:0; margin-bottom:14px;">
-        Cada festividad guarda su barra, compras, familia y tema por separado. Podés abrir Año Nuevo o un Asado sin perder tu Navidad.
-      </p>
-
-      <div id="savedEventsList"></div>
-
-      <hr style="border:none; border-top:1px solid var(--paper-border); margin:18px 0;" />
-
-      <form id="formNewEvent">
-        <h4 style="margin:0 0 10px; color:var(--ink-primary);">＋ Crear y guardar nueva festividad</h4>
-        <div class="form-group">
-          <label class="form-label" for="newEventName">Nombre del evento</label>
-          <input type="text" id="newEventName" class="input-text" placeholder="Ej: Año Nuevo 2027, Cumple de Mamá, Asado del domingo..." required />
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="newEventTheme">Ocasión / Paleta y vestimenta de la manada</label>
-          <select id="newEventTheme" class="input-select"></select>
-        </div>
-        <button type="submit" class="btn btn-primary" style="width:100%;">Crear nueva festividad (conservando las actuales)</button>
-      </form>
-    </div>
-  </div>
-
-  <!-- ================= MODAL: COMPARTIR LINK ================= -->
-  <div class="modal-backdrop" id="modalShare" role="dialog" aria-modal="true" aria-labelledby="modalShareTitle">
-    <div class="modal-box">
-      <div class="modal-header">
-        <h3 class="modal-title" id="modalShareTitle">Compartir con la Familia</h3>
-        <button type="button" class="modal-close" data-close-modal="modalShare" aria-label="Cerrar">✕</button>
-      </div>
-      <p class="section-lead" style="margin-top:0; margin-bottom:12px;">
-        Este link guarda adentro tu barra, el plan de tragos y la lista de compras de <strong id="shareEventNameLabel"></strong>. ¡Mandalo al grupo familiar y cualquiera lo abre directo!
-      </p>
-      <div class="form-group">
-        <label class="form-label" for="shareLinkField">Link compartible del evento</label>
-        <input type="text" id="shareLinkField" class="input-text" readonly />
-      </div>
-      <div style="display:flex; gap:10px; flex-wrap:wrap;">
-        <button type="button" class="btn btn-primary" id="btnCopyShareLink" style="flex:1;">📋 Copiar link</button>
-        <a id="btnShareWhatsApp" class="btn btn-accent" href="#" target="_blank" rel="noopener" style="flex:1;">💬 Mandar por WhatsApp</a>
-      </div>
-      <p class="helper-note" id="shareLocalHint" style="margin-top:12px;"></p>
-    </div>
-  </div>
-
-  <!-- ================= MODAL: BORRAR HISTORIAL (CON CONFIRMACIÓN) ================= -->
-  <div class="modal-backdrop" id="modalClear" role="dialog" aria-modal="true" aria-labelledby="modalClearTitle">
-    <div class="modal-box">
-      <div class="modal-header">
-        <h3 class="modal-title" id="modalClearTitle" style="color:var(--missing-color);">Borrar Historial</h3>
-        <button type="button" class="modal-close" data-close-modal="modalClear" aria-label="Cerrar">✕</button>
-      </div>
-      <p style="font-weight:600; color:var(--missing-color); margin-top:0;">
-        ⚠️ ¿Estás seguro/a? Esta acción borrará los datos de forma permanente y no se puede deshacer.
-      </p>
-      <div style="display:flex; flex-direction:column; gap:10px; margin-top:14px;">
-        <button type="button" class="btn btn-outline" id="btnConfirmClearCurrent">
-          🧹 Vaciar solo esta festividad (<span id="clearCurrentName"></span>)
-        </button>
-        <button type="button" class="btn btn-danger" id="btnConfirmClearAll">
-          🗑️ Borrar TODO el historial y festividades permanentemente
-        </button>
-        <button type="button" class="btn btn-outline" data-close-modal="modalClear">
-          Cancelar, no borrar nada
-        </button>
-      </div>
     </div>
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="js/data.js?v=2"></script>
-  <script src="js/art.js?v=2"></script>
-  <script src="js/storage.js?v=2"></script>
-  <script src="js/app.js?v=2"></script>
+  <!-- Supabase JS v2 (solo se usa si cargás tus claves en js/supabase-config.js) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
+  <script src="js/supabase-config.js?v=3" defer></script>
+  <script src="js/data.js?v=3" defer></script>
+  <script src="js/art.js?v=3" defer></script>
+  <script src="js/storage.js?v=3" defer></script>
+  <script src="js/app.js?v=3" defer></script>
 </body>
 </html>
