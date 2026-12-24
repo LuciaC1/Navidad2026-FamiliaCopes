@@ -1,0 +1,1695 @@
+/* ==========================================================================
+   RECETARIO DE LA MANADA — Estilos, texturas de papel y 5 temas festivos
+   Inspirado fielmente en el PDF "Cócteles Navideños"
+   ========================================================================== */
+
+:root {
+  /* Tema por defecto: NAVIDAD (Paleta exacta del PDF) */
+  --paper-bg: #f4ece0;
+  --paper-card: #faf5ec;
+  --paper-card-alt: #efe5d5;
+  --paper-border: #d7c9b3;
+  --ink-primary: #1e3f31;      /* Verde pino del PDF */
+  --ink-accent: #8c1d24;       /* Rojo borgoña del PDF */
+  --ink-accent-soft: #b2343c;
+  --ink-text: #2c241e;         /* Texto oscuro cálido */
+  --ink-muted: #6b5d50;
+  --ok-color: #1f6b45;
+  --ok-bg: #e5f3ea;
+  --ok-border: #9bc8ad;
+  --missing-color: #b81d24;    /* Rojo nítido para faltantes */
+  --missing-bg: #fdecec;
+  --missing-border: #e5a5a8;
+  --pill-bg: #eadcc7;
+  --shadow-soft: 0 4px 16px rgba(44, 36, 30, 0.08);
+  --shadow-card: 0 2px 10px rgba(44, 36, 30, 0.06);
+  --dot-color: rgba(120, 98, 74, 0.14);
+  --frame-color: #1e3f31;
+  --font-script: 'Dancing Script', 'Brush Script MT', cursive;
+  --font-hand: 'Caveat', 'Segoe Script', cursive;
+  --font-sans: 'Montserrat', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-serif: 'Lora', Georgia, serif;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --nav-height: 70px;
+}
+
+/* ---------- TEMA: AÑO NUEVO ---------- */
+[data-theme="anonuevo"] {
+  --paper-bg: #f7f4ec;
+  --paper-card: #fffdf8;
+  --paper-card-alt: #f0eadc;
+  --paper-border: #d8ccb2;
+  --ink-primary: #18294a;      /* Azul medianoche */
+  --ink-accent: #a6781e;       /* Dorado champán */
+  --ink-accent-soft: #c79a3b;
+  --ink-text: #1f2430;
+  --ink-muted: #5d6475;
+  --pill-bg: #eae3d1;
+  --frame-color: #18294a;
+  --dot-color: rgba(166, 120, 30, 0.16);
+}
+
+/* ---------- TEMA: CUMPLEAÑOS ---------- */
+[data-theme="cumple"] {
+  --paper-bg: #faf3e8;
+  --paper-card: #fffaf2;
+  --paper-card-alt: #f3e6d3;
+  --paper-border: #dfc9ad;
+  --ink-primary: #1c6b6e;      /* Turquesa vintage */
+  --ink-accent: #c94747;       /* Coral festivo */
+  --ink-accent-soft: #e06a50;
+  --ink-text: #2c2520;
+  --ink-muted: #6c5e53;
+  --pill-bg: #f2dfc4;
+  --frame-color: #1c6b6e;
+  --dot-color: rgba(201, 71, 71, 0.14);
+}
+
+/* ---------- TEMA: ASADO ---------- */
+[data-theme="asado"] {
+  --paper-bg: #f2e8d8;
+  --paper-card: #f8f1e5;
+  --paper-card-alt: #e7d9c3;
+  --paper-border: #cbb79a;
+  --ink-primary: #3b4f2f;      /* Verde campo / olivo */
+  --ink-accent: #a13722;       /* Terracota brasas */
+  --ink-accent-soft: #c45238;
+  --ink-text: #2d2018;
+  --ink-muted: #6b5647;
+  --pill-bg: #e4d3ba;
+  --frame-color: #3b4f2f;
+  --dot-color: rgba(95, 62, 38, 0.15);
+}
+
+/* ---------- TEMA: JUNTADA ---------- */
+[data-theme="juntada"] {
+  --paper-bg: #f5efe6;
+  --paper-card: #fcf8f2;
+  --paper-card-alt: #ebe0d0;
+  --paper-border: #d2c2ac;
+  --ink-primary: #2b3d69;      /* Índigo atardecer */
+  --ink-accent: #c25627;       /* Naranja aperol */
+  --ink-accent-soft: #dc7644;
+  --ink-text: #26252b;
+  --ink-muted: #615e69;
+  --pill-bg: #e8dac8;
+  --frame-color: #2b3d69;
+  --dot-color: rgba(43, 61, 105, 0.13);
+}
+
+/* ---------- RESET Y BASE ---------- */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--font-sans);
+  color: var(--ink-text);
+  background-color: var(--paper-bg);
+  /* Textura artesanal de papel pergamino con grano fino + costura punteada suave */
+  background-image:
+    radial-gradient(var(--dot-color) 1px, transparent 1px),
+    radial-gradient(rgba(44, 36, 30, 0.04) 0.8px, transparent 0.8px),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.25), rgba(140, 110, 75, 0.06));
+  background-size: 28px 28px, 11px 11px, 100% 100%;
+  background-position: 0 0, 5px 5px, 0 0;
+  line-height: 1.5;
+  padding-bottom: calc(var(--nav-height) + 28px);
+  overflow-x: hidden;
+  transition: background-color 0.35s ease, color 0.3s ease;
+}
+
+/* Granulado sutil extra de papel impreso */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.28;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.18'/%3E%3C/svg%3E");
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+img {
+  max-width: 100%;
+  display: block;
+}
+
+/* ---------- MARCOS DE ESQUINAS ESTILO PDF ---------- */
+.framed-paper {
+  position: relative;
+  background: var(--paper-card);
+  border: 1px solid var(--paper-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-soft);
+  padding: 28px 22px;
+}
+
+.corner-deco {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  pointer-events: none;
+  border-color: var(--frame-color);
+  opacity: 0.78;
+}
+.corner-deco::after {
+  content: "";
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-color: var(--frame-color);
+}
+.corner-tl {
+  top: 12px; left: 12px;
+  border-top: 2px solid var(--frame-color);
+  border-left: 2px solid var(--frame-color);
+}
+.corner-tl::after {
+  top: 5px; left: 5px;
+  border-top: 1.4px solid var(--frame-color);
+  border-left: 1.4px solid var(--frame-color);
+}
+.corner-tr {
+  top: 12px; right: 12px;
+  border-top: 2px solid var(--frame-color);
+  border-right: 2px solid var(--frame-color);
+}
+.corner-tr::after {
+  top: 5px; right: 5px;
+  border-top: 1.4px solid var(--frame-color);
+  border-right: 1.4px solid var(--frame-color);
+}
+.corner-bl {
+  bottom: 12px; left: 12px;
+  border-bottom: 2px solid var(--frame-color);
+  border-left: 2px solid var(--frame-color);
+}
+.corner-bl::after {
+  bottom: 5px; left: 5px;
+  border-bottom: 1.4px solid var(--frame-color);
+  border-left: 1.4px solid var(--frame-color);
+}
+.corner-br {
+  bottom: 12px; right: 12px;
+  border-bottom: 2px solid var(--frame-color);
+  border-right: 2px solid var(--frame-color);
+}
+.corner-br::after {
+  bottom: 5px; right: 5px;
+  border-bottom: 1.4px solid var(--frame-color);
+  border-right: 1.4px solid var(--frame-color);
+}
+
+/* ---------- HEADER SUPERIOR ---------- */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: color-mix(in srgb, var(--paper-bg) 94%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--paper-border);
+}
+
+.topbar-inner {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.brand-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.brand-title-wrap {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+}
+
+.brand-title {
+  font-family: var(--font-script);
+  font-size: 1.55rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  margin: 0;
+  white-space: nowrap;
+}
+
+.brand-event-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--paper-card);
+  border: 1px solid var(--paper-border);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-accent);
+  margin-top: 2px;
+  max-width: 210px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.icon-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--paper-card);
+  border: 1px solid var(--paper-border);
+  border-radius: 999px;
+  padding: 7px 12px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink-text);
+  min-height: 38px;
+  transition: transform 0.15s ease, border-color 0.2s ease, background 0.2s ease;
+}
+
+.icon-pill-btn:hover {
+  border-color: var(--ink-primary);
+  background: var(--paper-card-alt);
+}
+
+.icon-pill-btn:active {
+  transform: scale(0.97);
+}
+
+.icon-pill-btn.accent {
+  background: var(--ink-primary);
+  color: #fff;
+  border-color: var(--ink-primary);
+}
+.icon-pill-btn.accent:hover {
+  filter: brightness(1.1);
+}
+
+.icon-pill-btn.danger {
+  color: var(--missing-color);
+  border-color: var(--missing-border);
+}
+
+.profile-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--paper-card);
+  border: 1.5px solid var(--ink-accent);
+  border-radius: 999px;
+  padding: 3px 12px 3px 4px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink-text);
+  min-height: 38px;
+}
+
+.profile-chip .mini-pet {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--paper-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+/* ---------- NAVEGACIÓN DESKTOP + MOBILE BOTTOM BAR ---------- */
+.desktop-nav {
+  display: none;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 14px 10px;
+  gap: 8px;
+}
+
+.desktop-nav .nav-tab {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--paper-border);
+  background: var(--paper-card);
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  transition: all 0.2s ease;
+  position: relative;
+}
+
+.desktop-nav .nav-tab.active {
+  background: var(--ink-primary);
+  color: #fff;
+  border-color: var(--ink-primary);
+  box-shadow: 0 4px 12px rgba(30, 63, 49, 0.2);
+}
+
+.mobile-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 45;
+  height: var(--nav-height);
+  background: var(--paper-card);
+  border-top: 1.5px solid var(--paper-border);
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  padding: 6px 4px env(safe-area-inset-bottom, 6px);
+  box-shadow: 0 -4px 20px rgba(44, 36, 30, 0.1);
+}
+
+.mobile-nav .nav-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 4px 2px;
+  border-radius: 10px;
+  position: relative;
+}
+
+.mobile-nav .nav-tab .tab-icon {
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.mobile-nav .nav-tab.active {
+  color: var(--ink-accent);
+  font-weight: 700;
+}
+
+.mobile-nav .nav-tab.active::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  width: 28px;
+  height: 3px;
+  border-radius: 99px;
+  background: var(--ink-accent);
+}
+
+.nav-badge {
+  position: absolute;
+  top: 4px;
+  right: 10px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--ink-accent);
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.desktop-nav .nav-badge {
+  position: static;
+  margin-left: 4px;
+}
+
+@media (min-width: 820px) {
+  body {
+    padding-bottom: 48px;
+  }
+  .desktop-nav {
+    display: flex;
+  }
+  .mobile-nav {
+    display: none;
+  }
+}
+
+/* ---------- CONTENEDOR PRINCIPAL ---------- */
+.app-main {
+  position: relative;
+  z-index: 1;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 16px 14px 32px;
+}
+
+.tab-panel {
+  display: none;
+  animation: fadeIn 0.25s ease;
+}
+
+.tab-panel.active {
+  display: block;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ---------- PORTADA HERO ESTILO PDF ---------- */
+.hero-cover {
+  text-align: center;
+  margin-bottom: 24px;
+  padding: 30px 20px 26px;
+}
+
+.hero-ornament {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 8px;
+}
+
+.hero-title {
+  font-family: var(--font-script);
+  font-size: clamp(2.4rem, 6.5vw, 3.8rem);
+  font-weight: 700;
+  color: var(--ink-primary);
+  margin: 0;
+  line-height: 1.08;
+}
+
+.hero-subtitle {
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--ink-accent);
+  margin: 8px 0 18px;
+}
+
+.hero-art-box {
+  max-width: 310px;
+  margin: 0 auto 14px;
+  position: relative;
+}
+
+.hero-art-img {
+  width: 100%;
+  height: auto;
+  max-height: 290px;
+  object-fit: contain;
+  margin: 0 auto;
+  mix-blend-mode: multiply;
+  border-radius: 12px;
+}
+
+.hero-tagline {
+  font-family: var(--font-hand);
+  font-size: 1.45rem;
+  color: var(--ink-primary);
+  margin: 6px 0 14px;
+}
+
+.theme-switcher-row {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.theme-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1.5px solid var(--paper-border);
+  background: var(--paper-bg);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink-text);
+  transition: all 0.2s ease;
+}
+
+.theme-chip.active {
+  background: var(--ink-accent);
+  color: #fff;
+  border-color: var(--ink-accent);
+  transform: translateY(-1px);
+}
+
+/* ---------- ENCABEZADOS DE SECCIÓN ESTILO [ GIN ] ---------- */
+.section-divider {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 26px 0 16px;
+}
+
+.section-divider::before,
+.section-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--frame-color);
+  opacity: 0.45;
+}
+
+.section-divider span {
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ink-accent);
+  white-space: nowrap;
+}
+
+.section-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.section-heading {
+  font-family: var(--font-script);
+  font-size: 2rem;
+  color: var(--ink-primary);
+  margin: 0;
+  line-height: 1.1;
+}
+
+.section-lead {
+  font-size: 0.9rem;
+  color: var(--ink-muted);
+  margin: 4px 0 0;
+}
+
+/* ---------- BOTONES GENERALES ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  border: 1.5px solid transparent;
+  font-size: 0.88rem;
+  font-weight: 600;
+  min-height: 42px;
+  transition: all 0.15s ease;
+  text-decoration: none;
+}
+
+.btn:active {
+  transform: scale(0.98);
+}
+
+.btn-primary {
+  background: var(--ink-primary);
+  color: #fff;
+}
+.btn-primary:hover {
+  filter: brightness(1.1);
+}
+
+.btn-accent {
+  background: var(--ink-accent);
+  color: #fff;
+}
+.btn-accent:hover {
+  filter: brightness(1.08);
+}
+
+.btn-outline {
+  background: var(--paper-card);
+  border-color: var(--paper-border);
+  color: var(--ink-text);
+}
+.btn-outline:hover {
+  border-color: var(--ink-primary);
+  background: var(--paper-card-alt);
+}
+
+.btn-danger {
+  background: var(--missing-color);
+  color: #fff;
+}
+
+.btn-sm {
+  padding: 7px 12px;
+  font-size: 0.8rem;
+  min-height: 36px;
+  border-radius: 10px;
+}
+
+/* ---------- BUSCADOR Y FILTROS ---------- */
+.filter-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.search-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.input-text, .input-select, .input-textarea {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--paper-border);
+  background: var(--paper-card);
+  font-size: 0.92rem;
+  color: var(--ink-text);
+  min-height: 44px;
+}
+
+.input-text:focus, .input-select:focus, .input-textarea:focus {
+  outline: none;
+  border-color: var(--ink-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink-primary) 16%, transparent);
+}
+
+.search-input-wrap {
+  flex: 1;
+  min-width: 200px;
+  position: relative;
+}
+
+.pills-scroll {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: none;
+}
+.pills-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.filter-pill {
+  flex: 0 0 auto;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--paper-border);
+  background: var(--paper-card);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.filter-pill.active {
+  background: var(--ink-primary);
+  color: #fff;
+  border-color: var(--ink-primary);
+}
+
+/* ---------- TARJETAS DE RECETAS (ESTILO PDF) ---------- */
+.recipes-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+
+@media (min-width: 720px) {
+  .recipes-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.recipe-card {
+  background: var(--paper-card);
+  border: 1px solid var(--paper-border);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  position: relative;
+  transition: transform 0.15s ease, box-shadow 0.2s ease;
+}
+
+.recipe-card:hover {
+  box-shadow: var(--shadow-soft);
+}
+
+.recipe-art {
+  width: 72px;
+  height: 84px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.recipe-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.recipe-name-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.recipe-name {
+  font-family: var(--font-script);
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: var(--ink-accent);
+  margin: 0 0 6px;
+  line-height: 1.05;
+}
+
+.recipe-tag {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--pill-bg);
+  color: var(--ink-primary);
+  white-space: nowrap;
+}
+
+.recipe-measures {
+  font-size: 0.82rem;
+  margin: 0 0 4px;
+  color: var(--ink-text);
+  line-height: 1.45;
+}
+
+.recipe-measures strong {
+  color: var(--ink-accent);
+  font-weight: 700;
+}
+
+.recipe-note {
+  font-family: var(--font-hand);
+  font-size: 1.15rem;
+  color: var(--ink-muted);
+  margin: 6px 0 12px;
+  line-height: 1.25;
+}
+
+.recipe-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ---------- MI BARRA (INVENTARIO CON FRACCIONES) ---------- */
+.bar-summary-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--paper-card);
+  border: 1px solid var(--paper-border);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  margin-bottom: 18px;
+}
+
+.bar-stats {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.stat-item {
+  display: flex;
+  flex-direction: column;
+}
+
+.stat-num {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--ink-primary);
+  line-height: 1.1;
+}
+
+.stat-label {
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+
+.inventory-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+@media (min-width: 640px) {
+  .inventory-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 980px) {
+  .inventory-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.bottle-card {
+  background: var(--paper-card);
+  border: 1.5px solid var(--paper-border);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.bottle-card.has-stock {
+  border-color: var(--ok-border);
+  background: color-mix(in srgb, var(--ok-bg) 32%, var(--paper-card));
+}
+
+.bottle-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.bottle-art {
+  width: 52px;
+  height: 60px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bottle-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.bottle-name {
+  font-weight: 700;
+  font-size: 0.96rem;
+  color: var(--ink-text);
+  margin: 0;
+}
+
+.bottle-meta {
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+  margin-top: 2px;
+}
+
+.bottle-stock-readout {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  margin-top: 4px;
+}
+
+.bottle-card.has-stock .bottle-stock-readout {
+  color: var(--ok-color);
+}
+
+.stepper-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.stepper-btn {
+  width: 44px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1.5px solid var(--paper-border);
+  background: var(--paper-bg);
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--ink-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stepper-btn:hover {
+  background: var(--ink-primary);
+  color: #fff;
+  border-color: var(--ink-primary);
+}
+
+.fraction-presets {
+  display: flex;
+  gap: 4px;
+  flex: 1;
+  justify-content: center;
+}
+
+.frac-btn {
+  flex: 1;
+  height: 36px;
+  border-radius: 8px;
+  border: 1px solid var(--paper-border);
+  background: var(--paper-card);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  padding: 0 4px;
+}
+
+.frac-btn.active {
+  background: var(--ink-primary);
+  color: #fff;
+  border-color: var(--ink-primary);
+}
+
+/* ---------- ¿QUÉ PUEDO HACER? (DISPONIBLES vs FALTANTES) ---------- */
+.avail-banner {
+  border-radius: var(--radius-md);
+  padding: 14px 18px;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.avail-banner.ready {
+  background: var(--ok-bg);
+  border: 1.5px solid var(--ok-border);
+  color: var(--ok-color);
+}
+
+.avail-banner.partial {
+  background: var(--missing-bg);
+  border: 1.5px solid var(--missing-border);
+  color: var(--missing-color);
+}
+
+.avail-banner h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.avail-banner p {
+  margin: 2px 0 0;
+  font-size: 0.84rem;
+  opacity: 0.9;
+}
+
+.avail-card {
+  background: var(--paper-card);
+  border: 1.5px solid var(--paper-border);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.avail-card.ready {
+  border-color: var(--ok-border);
+  border-left: 5px solid var(--ok-color);
+}
+
+.avail-card.almost {
+  border-color: var(--missing-border);
+  border-left: 5px solid var(--missing-color);
+}
+
+.avail-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.avail-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.avail-status-badge.ready {
+  background: var(--ok-bg);
+  color: var(--ok-color);
+}
+
+.avail-status-badge.missing {
+  background: var(--missing-bg);
+  color: var(--missing-color);
+}
+
+.ing-checklist {
+  list-style: none;
+  margin: 4px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ing-checklist li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.86rem;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--paper-bg);
+}
+
+/* REGLA CLAVE PEDIDA POR LA USUARIA:
+   En NEGRO lo que ya tiene, en ROJO lo que le falta */
+.ing-checklist li.ing-have {
+  color: #161412;
+  font-weight: 600;
+}
+
+.ing-checklist li.ing-missing {
+  color: #c61920;
+  font-weight: 700;
+  background: var(--missing-bg);
+  border: 1px dashed var(--missing-border);
+}
+
+.ing-qty-pill {
+  font-size: 0.76rem;
+  white-space: nowrap;
+  opacity: 0.9;
+}
+
+/* ---------- PASO A PASO INTERACTIVO ---------- */
+.wizard-steps-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.wizard-step-pill {
+  background: var(--paper-card);
+  border: 1.5px solid var(--paper-border);
+  border-radius: 12px;
+  padding: 10px 8px;
+  text-align: center;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.wizard-step-pill.active {
+  background: var(--ink-primary);
+  color: #fff;
+  border-color: var(--ink-primary);
+}
+
+.wizard-step-pill.done {
+  background: var(--ok-bg);
+  color: var(--ok-color);
+  border-color: var(--ok-border);
+}
+
+.drink-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  gap: 10px;
+}
+
+.drink-pick-btn {
+  background: var(--paper-card);
+  border: 1.5px solid var(--paper-border);
+  border-radius: 14px;
+  padding: 12px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  transition: all 0.15s ease;
+}
+
+.drink-pick-btn:hover,
+.drink-pick-btn.selected {
+  border-color: var(--ink-accent);
+  background: var(--paper-card-alt);
+  transform: translateY(-2px);
+}
+
+.drink-pick-btn .pick-name {
+  font-family: var(--font-script);
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: var(--ink-accent);
+  line-height: 1.05;
+}
+
+.vessel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+  gap: 12px;
+  margin: 14px 0 18px;
+}
+
+.vessel-card {
+  background: var(--paper-card);
+  border: 2px solid var(--paper-border);
+  border-radius: 16px;
+  padding: 16px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  transition: all 0.15s ease;
+}
+
+.vessel-card.selected {
+  border-color: var(--ink-primary);
+  background: color-mix(in srgb, var(--ink-primary) 8%, var(--paper-card));
+  box-shadow: 0 4px 14px rgba(30, 63, 49, 0.16);
+}
+
+.vessel-icon {
+  font-size: 2rem;
+  line-height: 1;
+}
+
+.vessel-title {
+  font-weight: 700;
+  font-size: 0.92rem;
+  color: var(--ink-text);
+}
+
+.vessel-sub {
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+}
+
+.step-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.step-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  background: var(--paper-card);
+  border: 1.5px solid var(--paper-border);
+  border-radius: 14px;
+  padding: 14px 16px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.step-item.checked {
+  background: var(--ok-bg);
+  border-color: var(--ok-border);
+  opacity: 0.85;
+}
+
+.step-item.checked .step-text {
+  text-decoration: line-through;
+}
+
+.step-num {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--ink-accent);
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.95rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.step-item.checked .step-num {
+  background: var(--ok-color);
+}
+
+.step-text {
+  font-size: 0.96rem;
+  font-weight: 500;
+  color: var(--ink-text);
+  padding-top: 4px;
+}
+
+.scaled-measures-box {
+  background: var(--paper-card-alt);
+  border: 1px dashed var(--ink-primary);
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+}
+
+.scaled-measures-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.scaled-ing-chip {
+  background: var(--paper-card);
+  border: 1px solid var(--paper-border);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 0.84rem;
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+/* ---------- PLANIFICADOR, COMPRAS Y LA MANADA ---------- */
+.subtabs-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.subtab-btn {
+  padding: 11px 8px;
+  border-radius: 12px;
+  border: 1.5px solid var(--paper-border);
+  background: var(--paper-card);
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+.subtab-btn.active {
+  background: var(--ink-accent);
+  color: #fff;
+  border-color: var(--ink-accent);
+}
+
+.plan-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--paper-card);
+  border: 1px solid var(--paper-border);
+  border-radius: 14px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.plan-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.shopping-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--paper-card);
+  border: 1.5px solid var(--paper-border);
+  border-radius: 14px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.shopping-item.bought {
+  background: var(--ok-bg);
+  border-color: var(--ok-border);
+  opacity: 0.78;
+}
+
+.shopping-item.bought .shop-title {
+  text-decoration: line-through;
+}
+
+.shop-check {
+  width: 26px;
+  height: 26px;
+  accent-color: var(--ok-color);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.shop-info {
+  flex: 1;
+  min-width: 160px;
+}
+
+.shop-title {
+  font-weight: 700;
+  font-size: 0.94rem;
+}
+
+.shop-sub {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+.shop-assign-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.assign-select {
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--paper-border);
+  background: var(--paper-bg);
+  font-size: 0.82rem;
+  font-weight: 600;
+  min-height: 36px;
+}
+
+/* ---------- LA MANADA / INTEGRANTES ---------- */
+.manada-showcase {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 14px;
+  margin: 16px 0;
+}
+
+.pet-card {
+  background: var(--paper-card);
+  border: 1.5px solid var(--paper-border);
+  border-radius: var(--radius-md);
+  padding: 14px 10px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.18s ease;
+}
+
+.pet-card.selectable {
+  cursor: pointer;
+}
+
+.pet-card.selectable:hover,
+.pet-card.selected {
+  border-color: var(--ink-accent);
+  background: color-mix(in srgb, var(--ink-accent) 8%, var(--paper-card));
+  transform: translateY(-2px);
+}
+
+.pet-name {
+  font-family: var(--font-script);
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--ink-accent);
+  line-height: 1.05;
+}
+
+.member-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+}
+
+.member-card {
+  background: var(--paper-card);
+  border: 1.5px solid var(--paper-border);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.member-card.is-me {
+  border-color: var(--ink-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ink-accent) 20%, transparent);
+}
+
+.member-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* ---------- MODALES ---------- */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(25, 20, 16, 0.58);
+  backdrop-filter: blur(4px);
+  display: none;
+  align-items: flex-start;
+  justify-content: center;
+  padding: max(16px, 5vh) 16px;
+  overflow-y: auto;
+}
+
+.modal-backdrop.open {
+  display: flex;
+}
+
+.modal-box {
+  width: 100%;
+  max-width: 560px;
+  max-height: 88vh;
+  margin: auto 0;
+  overflow-y: auto;
+  background: var(--paper-bg);
+  border: 2px solid var(--frame-color);
+  border-radius: var(--radius-lg);
+  padding: 24px 20px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.28);
+  position: relative;
+  animation: modalPop 0.22s ease;
+}
+
+@keyframes modalPop {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.modal-title {
+  font-family: var(--font-script);
+  font-size: 2rem;
+  color: var(--ink-primary);
+  margin: 0;
+}
+
+.modal-close {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid var(--paper-border);
+  background: var(--paper-card);
+  font-size: 1.2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.form-group {
+  margin-bottom: 14px;
+}
+
+.form-label {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  margin-bottom: 6px;
+}
+
+.art-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+  gap: 8px;
+}
+
+.art-pick-option {
+  border: 1.5px solid var(--paper-border);
+  background: var(--paper-card);
+  border-radius: 12px;
+  padding: 8px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.art-pick-option.selected {
+  border-color: var(--ink-accent);
+  background: color-mix(in srgb, var(--ink-accent) 12%, var(--paper-card));
+  color: var(--ink-accent);
+}
+
+/* ---------- FESTIVIDADES GUARDADAS ---------- */
+.event-item-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--paper-card);
+  border: 1.5px solid var(--paper-border);
+  border-radius: 14px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.event-item-card.current {
+  border-color: var(--ink-primary);
+  background: color-mix(in srgb, var(--ink-primary) 7%, var(--paper-card));
+}
+
+/* ---------- TOAST NOTIFICACIÓN ---------- */
+.toast {
+  position: fixed;
+  bottom: calc(var(--nav-height) + 14px);
+  left: 50%;
+  transform: translateX(-50%) translateY(20px);
+  z-index: 200;
+  background: var(--ink-primary);
+  color: #fff;
+  padding: 11px 18px;
+  border-radius: 999px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+  max-width: 92vw;
+  text-align: center;
+}
+
+.toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+@media (min-width: 820px) {
+  .toast {
+    bottom: 24px;
+  }
+}
+
+/* ---------- FOOTER DE LA MANADA ---------- */
+.manada-footer {
+  margin-top: 34px;
+  text-align: center;
+  padding: 24px 18px;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 32px 18px;
+  background: var(--paper-card);
+  border: 1.5px dashed var(--paper-border);
+  border-radius: var(--radius-md);
+  color: var(--ink-muted);
+}
+
+.inline-ing-row {
+  display: grid;
+  grid-template-columns: 1fr 86px 76px 36px;
+  gap: 6px;
+  margin-bottom: 8px;
+  align-items: center;
+}
+
+.helper-note {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  margin-top: 4px;
+}
+
+@media (max-width: 520px) {
+  .hide-xs {
+    display: none;
+  }
+  .brand-title {
+    font-size: 1.32rem;
+  }
+  .framed-paper {
+    padding: 20px 14px;
+  }
+  .inline-ing-row {
+    grid-template-columns: 1fr 68px 66px 34px;
+  }
+}

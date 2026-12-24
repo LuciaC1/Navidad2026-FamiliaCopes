@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 300" width="360" height="300" role="img" aria-label="Brindis de Año Nuevo">
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <ellipse cx="180" cy="272" rx="95" ry="7" fill="#18294A" opacity="0.12"/>
+    <!-- Estrellas doradas de fondo -->
+    <g fill="#B28426">
+      <path d="M180 24 L184 36 L196 40 L184 44 L180 56 L176 44 L164 40 L176 36 Z"/>
+      <path d="M98 54 L101 62 L109 65 L101 68 L98 76 L95 68 L87 65 L95 62 Z"/>
+      <path d="M262 52 L265 60 L273 63 L265 66 L262 74 L259 66 L251 63 L259 60 Z"/>
+      <circle cx="134" cy="42" r="3"/>
+      <circle cx="228" cy="44" r="3"/>
+      <circle cx="78" cy="112" r="2.5"/>
+      <circle cx="282" cy="118" r="2.5"/>
+      <circle cx="180" cy="74" r="2.6"/>
+      <circle cx="166" cy="86" r="2"/>
+      <circle cx="195" cy="84" r="2.2"/>
+    </g>
+    <!-- Destellos en el choque de copas -->
+    <g stroke="#B28426" stroke-width="2.4">
+      <line x1="180" y1="68" x2="180" y2="54"/>
+      <line x1="162" y1="74" x2="152" y2="62"/>
+      <line x1="198" y1="74" x2="208" y2="62"/>
+      <line x1="154" y1="90" x2="142" y2="86"/>
+      <line x1="206" y1="90" x2="218" y2="86"/>
+    </g>
+
+    <!-- Copa izquierda inclinada -->
+    <g transform="translate(136, 170) rotate(14)">
+      <path d="M-24 -76 L24 -76 L18 10 C16 28, -16 28, -18 10 Z" fill="#FFFDF8" stroke="#18294A" stroke-width="3.2"/>
+      <path d="M-20 -42 C-8 -48, 8 -36, 20 -42 L16 8 C14 23, -14 23, -16 8 Z" fill="#D8AF52" opacity="0.58"/>
+      <circle cx="-4" cy="-10" r="2.4" fill="#FFFDF8"/>
+      <circle cx="6" cy="-22" r="2" fill="#FFFDF8"/>
+      <circle cx="-6" cy="-28" r="1.8" fill="#FFFDF8"/>
+      <line x1="0" y1="24" x2="0" y2="86" stroke="#18294A" stroke-width="3.4"/>
+      <ellipse cx="0" cy="88" rx="26" ry="6" fill="#18294A"/>
+    </g>
+
+    <!-- Copa derecha inclinada -->
+    <g transform="translate(224, 170) rotate(-14)">
+      <path d="M-24 -76 L24 -76 L18 10 C16 28, -16 28, -18 10 Z" fill="#FFFDF8" stroke="#18294A" stroke-width="3.2"/>
+      <path d="M-20 -42 C-8 -36, 8 -48, 20 -42 L16 8 C14 23, -14 23, -16 8 Z" fill="#D8AF52" opacity="0.58"/>
+      <circle cx="5" cy="-12" r="2.4" fill="#FFFDF8"/>
+      <circle cx="-5" cy="-24" r="2" fill="#FFFDF8"/>
+      <circle cx="4" cy="-30" r="1.8" fill="#FFFDF8"/>
+      <line x1="0" y1="24" x2="0" y2="86" stroke="#18294A" stroke-width="3.4"/>
+      <ellipse cx="0" cy="88" rx="26" ry="6" fill="#18294A"/>
+    </g>
+
+    <!-- Cinta festiva inferior -->
+    <path d="M104 256 Q180 272, 256 256" fill="none" stroke="#B28426" stroke-width="2" stroke-dasharray="4 6"/>
+  </g>
+</svg>
