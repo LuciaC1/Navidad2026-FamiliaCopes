@@ -2437,3 +2437,16 @@ img {
   text-align: center;
   font-weight: 700;
 }
+
+
+/* Footer Copyright */
+.site-copyright {
+  position: relative;
+  z-index: 1;
+  text-align: center;
+  padding: 16px 14px 24px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--ink-muted);
+}
