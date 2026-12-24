@@ -389,31 +389,47 @@
         <div class="inventory-grid">
           ${list.map((ing) => {
             const qty = Number(ev.inventory[ing.id]) || 0;
+            const whole = Math.floor(qty + 0.001);
+            const frac = Math.round((qty - whole) * 4) / 4; // 0, 0.25, 0.5, 0.75
             const totalUnits = qty * ing.bottleSize;
             const fillRatio = qty <= 0 ? 0 : Math.min(1, qty);
+            const unitShort = ing.unit === 'ml' ? 'bot.' : 'u.';
             const readout = qty <= 0
               ? 'No tengo (0)'
-              : `${formatFraction(qty)} ${ing.unit === 'ml' ? 'bot.' : 'paq/u.'} · ${formatIngredientAmount(totalUnits, ing.unit)}`;
+              : `${formatFraction(qty)} ${unitShort} · ${formatIngredientAmount(totalUnits, ing.unit)}`;
             return `
             <div class="bottle-card ${qty > 0 ? 'has-stock' : ''}">
               <div class="bottle-top">
                 <div class="bottle-art">${ART.renderBottleArt(ing.icon, fillRatio, 48)}</div>
                 <div class="bottle-info">
                   <h4 class="bottle-name">${escHtml(ing.name)}</h4>
-                  <div class="bottle-meta">1 unidad = ${escHtml(ing.packLabel)}</div>
+                  <div class="bottle-meta">1 = ${escHtml(ing.packLabel)}</div>
                   <div class="bottle-stock-readout">${escHtml(readout)}</div>
                 </div>
               </div>
-              <div class="stepper-row">
-                <button type="button" class="stepper-btn" data-inv-delta="${escHtml(ing.id)}" data-delta="-0.25" aria-label="Restar un cuarto">−¼</button>
-                <div class="fraction-presets">
-                  ${[0, 0.25, 0.5, 0.75, 1].map((v) => `
-                    <button type="button" class="frac-btn ${Math.abs(qty - v) < 0.01 ? 'active' : ''}" data-inv-set="${escHtml(ing.id)}" data-val="${v}">
-                      ${v === 0 ? '0' : formatFraction(v)}
-                    </button>
-                  `).join('')}
+              <div class="bottle-controls">
+                <div class="whole-stepper-row">
+                  <button type="button" class="stepper-btn whole-btn" data-inv-whole="${escHtml(ing.id)}" data-delta="-1" aria-label="Restar 1 entera" ${whole <= 0 && frac <= 0 ? 'disabled' : ''}>−1</button>
+                  <div class="whole-count-box">
+                    <span class="whole-count-num">${formatFraction(qty)}</span>
+                    <span class="whole-count-sub">${ing.unit === 'ml' ? (qty === 1 ? 'botella' : 'botellas') : 'unidades'}</span>
+                  </div>
+                  <button type="button" class="stepper-btn whole-btn whole-plus" data-inv-whole="${escHtml(ing.id)}" data-delta="1" aria-label="Sumar 1 entera">＋1</button>
                 </div>
-                <button type="button" class="stepper-btn" data-inv-delta="${escHtml(ing.id)}" data-delta="0.25" aria-label="Sumar un cuarto">＋¼</button>
+                <div class="fraction-extra-row">
+                  <span class="frac-label">¿Empezada?</span>
+                  <div class="fraction-presets">
+                    ${[0.25, 0.5, 0.75].map((f) => {
+                      const isOn = Math.abs(frac - f) < 0.01;
+                      return `
+                        <button type="button" class="frac-btn ${isOn ? 'active' : ''}" data-inv-frac="${escHtml(ing.id)}" data-frac="${f}" aria-pressed="${isOn}">
+                          +${formatFraction(f)}
+                        </button>
+                      `;
+                    }).join('')}
+                    ${qty > 0 ? `<button type="button" class="frac-btn frac-clear" data-inv-set="${escHtml(ing.id)}" data-val="0" title="Vaciar a 0">0</button>` : ''}
+                  </div>
+                </div>
               </div>
             </div>
             `;
@@ -1448,13 +1464,31 @@
         return;
       }
 
-      // Inventario Mi Barra: +1/4, -1/4 y botones directos 0, 1/4, 1/2, 3/4, 1
-      const invDelta = target.closest('[data-inv-delta]');
-      if (invDelta) {
-        const id = invDelta.dataset.invDelta;
-        const delta = parseFloat(invDelta.dataset.delta);
+      // Inventario Mi Barra: +1 / -1 enteras + toggle fracción empezada (+¼, +½, +¾)
+      const invWhole = target.closest('[data-inv-whole]');
+      if (invWhole) {
+        const id = invWhole.dataset.invWhole;
+        const delta = parseInt(invWhole.dataset.delta, 10);
         const cur = Number(getActiveEvent().inventory[id]) || 0;
-        updateInventory(id, cur + delta);
+        if (delta < 0 && cur > 0 && cur < 1) {
+          // Si solo tenía una fracción (ej: ½) y toca -1, pasa a 0
+          updateInventory(id, 0);
+        } else {
+          updateInventory(id, Math.max(0, cur + delta));
+        }
+        return;
+      }
+
+      const invFrac = target.closest('[data-inv-frac]');
+      if (invFrac) {
+        const id = invFrac.dataset.invFrac;
+        const chosenFrac = parseFloat(invFrac.dataset.frac);
+        const cur = Number(getActiveEvent().inventory[id]) || 0;
+        const whole = Math.floor(cur + 0.001);
+        const curFrac = Math.round((cur - whole) * 4) / 4;
+        // Toggle: si ya estaba marcada esa fracción, la saca; si no, la suma a las enteras
+        const nextFrac = Math.abs(curFrac - chosenFrac) < 0.01 ? 0 : chosenFrac;
+        updateInventory(id, whole + nextFrac);
         return;
       }
 

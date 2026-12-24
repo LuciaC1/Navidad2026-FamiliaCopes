@@ -524,19 +524,53 @@ img {
 }
 
 .hero-art-box {
-  max-width: 310px;
-  margin: 0 auto 14px;
+  max-width: 300px;
+  margin: 0 auto 12px;
   position: relative;
 }
 
 .hero-art-img {
   width: 100%;
   height: auto;
-  max-height: 290px;
+  max-height: 310px;
   object-fit: contain;
   margin: 0 auto;
-  mix-blend-mode: multiply;
   border-radius: 12px;
+}
+
+.pdf-ornament-img {
+  height: 34px;
+  width: auto;
+  object-fit: contain;
+  margin: 0 auto;
+}
+
+.drink-pdf-img {
+  object-fit: contain;
+  display: block;
+}
+
+.pet-stage {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pet-pdf-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.pet-overlay-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
 .hero-tagline {
@@ -961,6 +995,74 @@ img {
   color: var(--ok-color);
 }
 
+.bottle-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.whole-stepper-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.whole-btn {
+  width: 56px;
+  height: 44px;
+  font-size: 1rem;
+  font-weight: 800;
+  border-radius: 12px;
+}
+
+.whole-btn.whole-plus {
+  background: var(--ink-primary);
+  color: #fff;
+  border-color: var(--ink-primary);
+}
+
+.whole-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.whole-count-box {
+  flex: 1;
+  text-align: center;
+  background: var(--paper-bg);
+  border: 1px solid var(--paper-border);
+  border-radius: 10px;
+  padding: 5px 8px;
+  line-height: 1.15;
+}
+
+.whole-count-num {
+  display: block;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--ink-primary);
+}
+
+.whole-count-sub {
+  font-size: 0.7rem;
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+
+.fraction-extra-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.frac-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
 .stepper-row {
   display: flex;
   align-items: center;
@@ -970,11 +1072,11 @@ img {
 
 .stepper-btn {
   width: 44px;
-  height: 40px;
+  height: 42px;
   border-radius: 10px;
   border: 1.5px solid var(--paper-border);
   background: var(--paper-bg);
-  font-size: 0.9rem;
+  font-size: 0.94rem;
   font-weight: 800;
   color: var(--ink-primary);
   display: inline-flex;
@@ -990,27 +1092,32 @@ img {
 
 .fraction-presets {
   display: flex;
-  gap: 4px;
+  gap: 5px;
   flex: 1;
-  justify-content: center;
 }
 
 .frac-btn {
   flex: 1;
   height: 36px;
-  border-radius: 8px;
-  border: 1px solid var(--paper-border);
+  border-radius: 9px;
+  border: 1.2px solid var(--paper-border);
   background: var(--paper-card);
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 700;
   color: var(--ink-muted);
-  padding: 0 4px;
+  padding: 0 6px;
 }
 
 .frac-btn.active {
-  background: var(--ink-primary);
+  background: var(--ink-accent);
   color: #fff;
-  border-color: var(--ink-primary);
+  border-color: var(--ink-accent);
+}
+
+.frac-btn.frac-clear {
+  flex: 0 0 34px;
+  color: var(--missing-color);
+  border-color: var(--missing-border);
 }
 
 /* ---------- ¿QUÉ PUEDO HACER? (DISPONIBLES vs FALTANTES) ---------- */
@@ -1679,17 +1786,261 @@ img {
   margin-top: 4px;
 }
 
-@media (max-width: 520px) {
+/* ---------- RESPONSIVE MÓVIL REFORZADO (CELULARES 320px–600px) ---------- */
+@media (max-width: 600px) {
   .hide-xs {
     display: none;
   }
+
+  .topbar-inner {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+
+  .brand-group {
+    flex: 1 1 auto;
+  }
+
   .brand-title {
     font-size: 1.32rem;
   }
-  .framed-paper {
-    padding: 20px 14px;
+
+  .brand-event-pill {
+    font-size: 0.74rem;
+    padding: 3px 9px;
+    max-width: 175px;
   }
+
+  .topbar-actions {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .icon-pill-btn {
+    padding: 6px 10px;
+    min-height: 36px;
+  }
+
+  .profile-chip {
+    flex: 1;
+    justify-content: center;
+    min-height: 36px;
+    font-size: 0.8rem;
+    padding: 2px 10px 2px 4px;
+  }
+
+  .app-main {
+    padding: 12px 10px 28px;
+  }
+
+  .framed-paper {
+    padding: 24px 16px;
+    border-radius: 16px;
+  }
+  .corner-deco {
+    width: 20px;
+    height: 20px;
+  }
+  .corner-deco::after {
+    width: 12px;
+    height: 12px;
+  }
+  .corner-tl { top: 8px; left: 8px; }
+  .corner-tr { top: 8px; right: 8px; }
+  .corner-bl { bottom: 8px; left: 8px; }
+  .corner-br { bottom: 8px; right: 8px; }
+
+  .hero-cover {
+    padding: 22px 14px 18px;
+    margin-bottom: 18px;
+  }
+
+  .hero-art-box {
+    max-width: 230px;
+  }
+
+  .hero-art-img {
+    max-height: 240px;
+  }
+
+  .hero-tagline {
+    font-size: 1.25rem;
+  }
+
+  .theme-chip {
+    padding: 6px 11px;
+    font-size: 0.76rem;
+  }
+
+  .section-heading {
+    font-size: 1.7rem;
+  }
+
+  .section-header-bar {
+    gap: 8px;
+  }
+
+  .section-header-bar .btn {
+    width: 100%;
+  }
+
+  /* Evitar auto-zoom en iOS al tocar inputs */
+  .input-text, .input-select, .input-textarea {
+    font-size: 16px;
+  }
+
+  /* Tarjeta de receta cómoda y respirable en celular */
+  .recipe-card {
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px;
+  }
+
+  .recipe-art {
+    width: 100%;
+    height: 76px;
+    justify-content: flex-start;
+  }
+
+  .recipe-name {
+    font-size: 1.6rem;
+  }
+
+  .recipe-card-actions {
+    width: 100%;
+  }
+
+  .recipe-card-actions .btn {
+    flex: 1;
+    min-height: 40px;
+  }
+
+  /* Lista de ingredientes en ¿Qué puedo hacer? sin apretarse */
+  .ing-checklist li {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+    padding: 8px 10px;
+  }
+
+  .ing-qty-pill {
+    font-size: 0.78rem;
+    white-space: normal;
+  }
+
+  /* Paso a paso: grillas cómodas en 2 columnas */
+  .wizard-steps-bar {
+    gap: 5px;
+  }
+
+  .wizard-step-pill {
+    padding: 8px 4px;
+    font-size: 0.72rem;
+  }
+
+  .drink-picker-grid,
+  .vessel-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+
+  .vessel-card {
+    padding: 12px 8px;
+  }
+
+  .step-item {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .step-text {
+    font-size: 0.9rem;
+  }
+
+  /* Subtabs de Plan y Compras limpias en móvil */
+  .subtabs-bar {
+    gap: 6px;
+  }
+
+  .subtab-btn {
+    padding: 9px 5px;
+    font-size: 0.74rem;
+    line-height: 1.25;
+  }
+
+  .plan-row {
+    padding: 11px 12px;
+    gap: 10px;
+  }
+
+  .plan-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .shopping-item {
+    padding: 11px 12px;
+    gap: 8px;
+  }
+
+  .shop-assign-wrap {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .shop-assign-wrap .assign-select {
+    flex: 1;
+  }
+
+  .manada-showcase {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+
+  .member-cards-grid {
+    grid-template-columns: 1fr;
+  }
+
+  /* Modales cómodos en celular */
+  .modal-backdrop {
+    padding: 10px;
+  }
+
+  .modal-box {
+    padding: 18px 14px;
+    max-height: 92vh;
+    border-radius: 18px;
+  }
+
+  .modal-title {
+    font-size: 1.65rem;
+  }
+
   .inline-ing-row {
-    grid-template-columns: 1fr 68px 66px 34px;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    padding: 8px;
+    background: var(--paper-card);
+    border: 1px solid var(--paper-border);
+    border-radius: 10px;
+  }
+
+  .inline-ing-row .r-ing-id {
+    grid-column: 1 / -1;
+  }
+
+  /* Barra inferior móvil cómoda */
+  .mobile-nav {
+    height: calc(66px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .mobile-nav .nav-tab {
+    font-size: 0.66rem;
+  }
+
+  .mobile-nav .nav-badge {
+    right: 6px;
+    top: 3px;
   }
 }

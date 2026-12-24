@@ -15,7 +15,7 @@
       subtitle: 'RECETARIO DE TRAGOS',
       tagline: 'Preparados en jarra, para compartir',
       footerGreeting: '¡Felices fiestas!',
-      coverImg: 'assets/cover-navidad.svg',
+      coverImg: 'assets/pdf/cover-papanoel.png',
       petOutfitDesc: 'Gorritos navideños'
     },
     anonuevo: {
@@ -314,7 +314,7 @@
       name: 'Vodka Ginger Ale',
       category: 'VODKA & CACHAÇA',
       fromPdf: true,
-      art: 'vodka_soda',
+      art: 'vodka_ginger',
       note: 'Hielo, vodka y ginger ale. Exprimí el limón al final.',
       ingredients: [
         { id: 'vodka', amount: 45, unit: 'ml' },
@@ -489,7 +489,7 @@
       name: 'Campari Tonic',
       category: 'CAMPARI & CYNAR',
       fromPdf: true,
-      art: 'campari',
+      art: 'campari_tonic',
       note: 'Hielo, el aperitivo y la tónica bien fría.',
       ingredients: [
         { id: 'campari', amount: 50, unit: 'ml' },
