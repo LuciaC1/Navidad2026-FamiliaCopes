@@ -227,6 +227,17 @@
 
   async function enterEvent(code, tab = 'barra') {
     state.activeCode = code;
+
+    // Si hay nube activa, traer primero los últimos cambios de la familia
+    if (STORAGE.isCloudEnabled()) {
+      const remoteEv = await STORAGE.fetchEventCloud(code);
+      if (remoteEv) {
+        const idx = state.events.findIndex((e) => e.code === remoteEv.code);
+        if (idx >= 0) state.events[idx] = remoteEv;
+        else state.events.unshift(remoteEv);
+      }
+    }
+
     const ev = getActiveEvent();
 
     // Si el usuario actual ya eligió nombre y mascota, asegurarlo en miembros de esta fiesta

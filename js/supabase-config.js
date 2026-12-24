@@ -1,10 +1,8 @@
 /* ==========================================================================
    js/supabase-config.js — Configuración de Supabase para tiempo real
-   Pegá acá tu Project URL y tu Publishable/Anon Key de Supabase.
-   Mientras estén vacíos, la app funciona en modo local sin errores.
    ========================================================================== */
 
 window.MANADA_SUPABASE_CONFIG = {
-  url: '',
-  anonKey: ''
+  url: 'https://popmktyzjupoipwhpogr.supabase.co',
+  anonKey: 'sb_publishable_RjimKDreg_nphvAF0VKzpw_y_5_2d09'
 };
