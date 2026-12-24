@@ -237,7 +237,24 @@
     }
   }
 
-  function subscribeEventCloud(code, onRemoteUpdate) {
+  async function deleteEventCloud(rawCode) {
+    const sb = getSupabase();
+    const code = normalizeCode(rawCode);
+    if (!sb || !code) return { ok: false, offline: true };
+    try {
+      const { error } = await sb.from('fiestas').delete().eq('code', code);
+      if (error) {
+        console.warn('Supabase delete error:', error);
+        return { ok: false, error };
+      }
+      return { ok: true };
+    } catch (err) {
+      console.warn('Supabase delete exception:', err);
+      return { ok: false, error: err };
+    }
+  }
+
+  function subscribeEventCloud(code, onRemoteUpdate, onRemoteDelete) {
     const sb = getSupabase();
     if (realtimeChannel) {
       try { sb?.removeChannel(realtimeChannel); } catch {}
@@ -251,6 +268,10 @@
         'postgres_changes',
         { event: '*', schema: 'public', table: 'fiestas', filter: `code=eq.${code}` },
         (payload) => {
+          if (payload.eventType === 'DELETE') {
+            if (typeof onRemoteDelete === 'function') onRemoteDelete(code);
+            return;
+          }
           if (payload.new && payload.new.data) {
             onRemoteUpdate(migrateLegacyEvent(payload.new.data));
           }
@@ -344,6 +365,7 @@
     clearAllStorage,
     pushEventCloud,
     fetchEventCloud,
+    deleteEventCloud,
     subscribeEventCloud,
     buildShareUrl,
     getInviteCodeFromUrl,

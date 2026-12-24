@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Dancing+Script:wght@600;700&family=Lora:ital,wght@0,400;0,600;1,400&family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=3" />
+  <link rel="stylesheet" href="css/styles.css?v=5" />
 </head>
 <body>
   <!-- ================= HEADER SUPERIOR LIMPIO ================= -->
@@ -117,7 +117,12 @@
           <div class="event-mini-sub" id="eventBannerSub">Cargá lo que hay en la mesa y mirá qué tragos salen</div>
         </div>
       </div>
-      <div class="event-members-strip" id="eventMembersStrip"></div>
+      <div class="event-members-wrap">
+        <div class="event-members-strip" id="eventMembersStrip"></div>
+        <button type="button" class="btn btn-outline btn-sm" id="btnOpenMembers" title="Ver quiénes se unieron y qué aporta cada uno">
+          👥 Quiénes están (<span id="eventMembersCount">0</span>)
+        </button>
+      </div>
     </div>
 
     <!-- ========== PESTAÑA 1: QUÉ TENEMOS (BARRA COMPARTIDA) ========== -->
@@ -392,11 +397,28 @@
           <button type="button" class="btn btn-outline" id="btnConfirmClearCurrent">
             🧹 Vaciar botellas y compras de esta fiesta
           </button>
-          <button type="button" class="btn btn-danger" id="btnConfirmClearAll">
-            🗑️ Borrar todo mi historial de este dispositivo
+          <button type="button" class="btn btn-danger" id="btnDeleteCurrentEvent">
+            🗑️ Eliminar esta fiesta permanentemente
+          </button>
+          <button type="button" class="btn btn-outline" style="color:var(--missing-color); border-color:var(--missing-border);" id="btnConfirmClearAll">
+            ⚠️ Borrar todo mi historial de este dispositivo
           </button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: QUIÉNES SE UNIERON A LA FIESTA ================= -->
+  <div class="modal-backdrop" id="modalMembers" role="dialog" aria-modal="true" aria-labelledby="modalMembersTitle">
+    <div class="modal-box modal-box-lg">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modalMembersTitle">Quiénes están en la fiesta</h3>
+        <button type="button" class="modal-close" data-close-modal="modalMembers" aria-label="Cerrar">✕</button>
+      </div>
+      <p class="section-lead" style="margin:0 0 14px;">
+        Acá ves a cada familiar que se unió, qué botellas aporta a la barra y qué lleva de la lista de compras.
+      </p>
+      <div id="membersModalBody"></div>
     </div>
   </div>
 
@@ -485,10 +507,10 @@
 
   <!-- Supabase JS v2 (solo se usa si cargás tus claves en js/supabase-config.js) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
-  <script src="js/supabase-config.js?v=4" defer></script>
-  <script src="js/data.js?v=4" defer></script>
-  <script src="js/art.js?v=4" defer></script>
-  <script src="js/storage.js?v=4" defer></script>
-  <script src="js/app.js?v=4" defer></script>
+  <script src="js/supabase-config.js?v=5" defer></script>
+  <script src="js/data.js?v=5" defer></script>
+  <script src="js/art.js?v=5" defer></script>
+  <script src="js/storage.js?v=5" defer></script>
+  <script src="js/app.js?v=5" defer></script>
 </body>
 </html>

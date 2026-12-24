@@ -38,6 +38,7 @@
 
   /* ---------- HELPERS DE ESTADO Y APORTES POR INTEGRANTE ---------- */
   function getActiveEvent() {
+    if (!state.events || state.events.length === 0) return null;
     let ev = state.events.find((e) => e.code === state.activeCode);
     if (!ev) {
       ev = state.events[0];
@@ -51,7 +52,7 @@
   }
 
   function getAllIngredients(ev = getActiveEvent()) {
-    return [...DATA.DEFAULT_INGREDIENTS, ...(ev.customIngredients || [])];
+    return [...DATA.DEFAULT_INGREDIENTS, ...((ev && ev.customIngredients) || [])];
   }
 
   function getIngredientById(id, ev = getActiveEvent()) {
@@ -59,7 +60,7 @@
   }
 
   function getAllRecipes(ev = getActiveEvent()) {
-    return [...DATA.DEFAULT_RECIPES, ...(ev.customRecipes || [])];
+    return [...DATA.DEFAULT_RECIPES, ...((ev && ev.customRecipes) || [])];
   }
 
   function getRecipeById(id, ev = getActiveEvent()) {
@@ -260,20 +261,44 @@
     switchTab(tab);
 
     // Suscribirse a cambios en tiempo real en Supabase
-    STORAGE.subscribeEventCloud(ev.code, (remoteEv) => {
-      const idx = state.events.findIndex((e) => e.code === remoteEv.code);
-      if (idx >= 0) {
-        state.events[idx] = remoteEv;
-      } else {
-        state.events.push(remoteEv);
+    STORAGE.subscribeEventCloud(
+      ev.code,
+      (remoteEv) => {
+        const idx = state.events.findIndex((e) => e.code === remoteEv.code);
+        const prevMembers = idx >= 0 ? (state.events[idx].members || []) : [];
+        const newJoiners = (remoteEv.members || []).filter(
+          (rm) => !prevMembers.some((pm) => pm.id === rm.id) && (!state.currentUser || rm.id !== state.currentUser.id)
+        );
+
+        if (idx >= 0) {
+          state.events[idx] = remoteEv;
+        } else {
+          state.events.push(remoteEv);
+        }
+        STORAGE.saveStateLocal(state);
+
+        if (ui.view === 'event' && state.activeCode === remoteEv.code) {
+          applyTheme();
+          renderActiveTab();
+          updateNavBadges();
+          if (document.getElementById('modalMembers').classList.contains('open')) {
+            renderMembersModal();
+          }
+          if (newJoiners.length > 0) {
+            showToast(`🎉 ¡${newJoiners.map((m) => m.name).join(', ')} se unió a la fiesta!`);
+          }
+        }
+      },
+      (deletedCode) => {
+        state.events = state.events.filter((e) => e.code !== deletedCode);
+        state.activeCode = state.events[0] ? state.events[0].code : null;
+        STORAGE.saveStateLocal(state);
+        if (ui.view === 'event' && deletedCode === ev.code) {
+          openHomeView();
+          showToast('🗑️ Esta fiesta fue eliminada');
+        }
       }
-      STORAGE.saveStateLocal(state);
-      if (ui.view === 'event' && state.activeCode === remoteEv.code) {
-        applyTheme();
-        renderActiveTab();
-        updateNavBadges();
-      }
-    });
+    );
   }
 
   function ensureUserInEvent(ev, user) {
@@ -313,7 +338,8 @@
   /* ---------- TEMA Y HEADER ---------- */
   function applyTheme() {
     const ev = getActiveEvent();
-    const theme = DATA.THEMES[ev.theme] || DATA.THEMES.navidad;
+    const themeId = ev ? ev.theme : 'navidad';
+    const theme = DATA.THEMES[themeId] || DATA.THEMES.navidad;
     document.documentElement.setAttribute('data-theme', theme.id);
 
     // Estado sync
@@ -326,23 +352,25 @@
       syncEl.classList.remove('live');
     }
 
-    // Header de fiesta
-    document.getElementById('headerEventName').textContent = ev.name;
-    document.getElementById('headerEventEmoji').textContent = theme.emoji;
-    document.getElementById('headerEventCode').textContent = ev.code;
+    if (ev) {
+      document.getElementById('headerEventName').textContent = ev.name;
+      document.getElementById('headerEventEmoji').textContent = theme.emoji;
+      document.getElementById('headerEventCode').textContent = ev.code;
 
-    // Banner mini adentro de fiesta
-    document.getElementById('eventMiniCover').src = theme.coverImg;
-    document.getElementById('eventBannerTitle').textContent = theme.title;
-    document.getElementById('eventBannerSub').textContent = theme.tagline;
+      document.getElementById('eventMiniCover').src = theme.coverImg;
+      document.getElementById('eventBannerTitle').textContent = theme.title;
+      document.getElementById('eventBannerSub').textContent = theme.tagline;
 
-    const membersStrip = document.getElementById('eventMembersStrip');
-    membersStrip.innerHTML = (ev.members || []).map((m) => `
-      <span class="member-mini-pill">
-        ${ART.renderPet(m.petId, ev.theme, 22)}
-        <span>${escHtml(m.name)}</span>
-      </span>
-    `).join('');
+      const members = ev.members || [];
+      document.getElementById('eventMembersCount').textContent = members.length;
+      const membersStrip = document.getElementById('eventMembersStrip');
+      membersStrip.innerHTML = members.map((m) => `
+        <span class="member-mini-pill">
+          ${ART.renderPet(m.petId, ev.theme, 22)}
+          <span>${escHtml(m.name)}</span>
+        </span>
+      `).join('');
+    }
 
     // Home portada y manada
     document.getElementById('homeOrnament').innerHTML = ART.renderHeaderOrnament(theme.id);
@@ -359,13 +387,14 @@
 
   function renderHeaderProfile() {
     const ev = getActiveEvent();
+    const themeId = ev ? ev.theme : 'navidad';
     const petEl = document.getElementById('headerUserPet');
     const nameEl = document.getElementById('headerUserName');
     if (state.currentUser) {
-      petEl.innerHTML = ART.renderPet(state.currentUser.petId, ev.theme, 30);
+      petEl.innerHTML = ART.renderPet(state.currentUser.petId, themeId, 30);
       nameEl.textContent = state.currentUser.name;
     } else {
-      petEl.innerHTML = ART.renderPet('terma', ev.theme, 30);
+      petEl.innerHTML = ART.renderPet('terma', themeId, 30);
       nameEl.textContent = '¿Quién sos?';
     }
   }
@@ -401,11 +430,20 @@
      ======================================================================== */
   function renderHome() {
     const grid = document.getElementById('homeEventsGrid');
+    if (state.events.length === 0) {
+      grid.innerHTML = `
+        <div class="empty-state" style="grid-column: 1 / -1;">
+          Todavía no tenés ninguna fiesta abierta.<br/>
+          Tocá <strong>＋ Crear nueva fiesta</strong> o <strong>🔑 Unirme con código</strong> arriba para empezar 🥂.
+        </div>`;
+      return;
+    }
     grid.innerHTML = state.events.map((ev) => {
       const theme = DATA.THEMES[ev.theme] || DATA.THEMES.navidad;
       const bottles = countItemsWithStock(ev);
       const ready = getAllRecipes(ev).filter((r) => evaluateRecipeStock(r, ev).canMake).length;
       const shopPending = (ev.shoppingList || []).filter((i) => !i.bought).length;
+      const members = ev.members || [];
       return `
         <article class="event-home-card" data-open-event="${escHtml(ev.code)}">
           <div class="event-home-top">
@@ -416,17 +454,94 @@
             <span>🍾 ${bottles} en barra</span>
             <span>🍸 ${ready} tragos salen</span>
             <span>🛒 ${shopPending} por comprar</span>
-            <span>🐾 ${(ev.members || []).length} en la manada</span>
           </div>
+          ${members.length > 0 ? `
+            <div class="event-members-strip">
+              ${members.map((m) => `
+                <span class="member-mini-pill">
+                  ${ART.renderPet(m.petId, ev.theme, 20)}
+                  <span>${escHtml(m.name)}</span>
+                </span>
+              `).join('')}
+            </div>
+          ` : `<div class="helper-note" style="margin:0;">🐾 Todavía no se unió nadie</div>`}
           <div class="event-home-footer">
             <span class="btn btn-primary btn-sm" style="flex:1;">Entrar a la fiesta →</span>
-            ${state.events.length > 1
-              ? `<button type="button" class="btn btn-outline btn-sm" style="color:var(--missing-color);" data-del-home-event="${escHtml(ev.code)}" title="Quitar de mi lista">🗑️</button>`
-              : ''}
+            <button type="button" class="btn btn-outline btn-sm" style="color:var(--missing-color); border-color:var(--missing-border);" data-del-home-event="${escHtml(ev.code)}" title="Eliminar esta fiesta">🗑️ Eliminar</button>
           </div>
         </article>
       `;
     }).join('');
+  }
+
+  function renderMembersModal() {
+    const ev = getActiveEvent();
+    if (!ev) return;
+    const members = ev.members || [];
+    const list = ev.shoppingList || [];
+    const myId = state.currentUser ? state.currentUser.id : null;
+    const body = document.getElementById('membersModalBody');
+
+    if (members.length === 0) {
+      body.innerHTML = `
+        <div class="empty-state">
+          Todavía no se unió nadie a <strong>${escHtml(ev.name)}</strong>.<br/>
+          Tocá <strong>🔗 Invitar</strong> para mandar el código <strong>${escHtml(ev.code)}</strong> por WhatsApp.
+        </div>`;
+      return;
+    }
+
+    body.innerHTML = `
+      ${members.map((m) => {
+        const isMe = myId && myId === m.id;
+        const bag = (ev.contributions && ev.contributions[m.id]) || {};
+        const bottles = Object.entries(bag)
+          .filter(([, q]) => q > 0)
+          .map(([ingId, q]) => {
+            const ing = getIngredientById(ingId, ev);
+            return `${ing ? ing.name : ingId} (${formatFraction(q)})`;
+          });
+        const shopItems = list.filter((it) => it.assignedTo === m.id);
+        return `
+          <div class="member-joined-card ${isMe ? 'is-me' : ''}">
+            <div class="member-head">
+              ${ART.renderPet(m.petId, ev.theme, 52)}
+              <div style="flex:1;">
+                <strong style="font-size:1.02rem; color:var(--ink-primary);">${escHtml(m.name)}</strong>
+                ${isMe ? '<span class="recipe-tag" style="margin-left:6px;">Sos vos</span>' : ''}
+                <div class="helper-note" style="margin:2px 0 0;">Unido/a a ${escHtml(ev.name)}</div>
+              </div>
+            </div>
+            <div class="member-joined-summary">
+              <div><strong>🍾 Aporta en barra:</strong> ${bottles.length ? escHtml(bottles.join(' · ')) : '<span style="color:var(--ink-muted);">Todavía no cargó botellas</span>'}</div>
+              <div><strong>🛒 Lleva de compras:</strong> ${shopItems.length ? escHtml(shopItems.map((i) => `${i.name}${i.bought ? ' ✓' : ''}`).join(' · ')) : '<span style="color:var(--ink-muted);">Sin compras asignadas</span>'}</div>
+            </div>
+          </div>
+        `;
+      }).join('')}
+      <button type="button" class="btn btn-accent" id="btnInviteFromMembers" style="width:100%; margin-top:8px;">
+        🔗 Invitar a más familiares (Código: ${escHtml(ev.code)})
+      </button>
+    `;
+  }
+
+  async function deleteEventByCode(code) {
+    const ev = state.events.find((x) => x.code === code);
+    if (!ev) return;
+    const msg = STORAGE.isCloudEnabled()
+      ? `⚠️ ¿Seguro/a que querés ELIMINAR permanentemente la fiesta "${ev.name}" (${ev.code})? Se borrará también para los demás familiares.`
+      : `⚠️ ¿Seguro/a que querés ELIMINAR permanentemente la fiesta "${ev.name}"?`;
+    if (!confirm(msg)) return;
+
+    if (STORAGE.isCloudEnabled()) {
+      await STORAGE.deleteEventCloud(code);
+    }
+    state.events = state.events.filter((x) => x.code !== code);
+    state.activeCode = state.events[0] ? state.events[0].code : null;
+    STORAGE.saveStateLocal(state);
+    closeModal('modalSettings');
+    openHomeView();
+    showToast(`🗑️ Eliminamos la fiesta "${ev.name}"`);
   }
 
   /* ========================================================================
@@ -943,24 +1058,25 @@
 
   function openProfileModal() {
     const ev = getActiveEvent();
+    const themeId = ev ? ev.theme : 'navidad';
     if (state.currentUser) {
       document.getElementById('profileNameInput').value = state.currentUser.name;
       ui.selectedProfilePet = state.currentUser.petId;
     }
     document.getElementById('profilePetGrid').innerHTML = DATA.MANADA_PETS.map((p) => `
       <button type="button" class="pet-card selectable ${ui.selectedProfilePet === p.id ? 'selected' : ''}" data-pick-pet="${p.id}">
-        ${ART.renderPet(p.id, ev.theme, 62)}
+        ${ART.renderPet(p.id, themeId, 62)}
         <span class="pet-name" style="font-size:1.15rem;">${p.name}</span>
       </button>
     `).join('');
 
-    const members = ev.members || [];
+    const members = (ev && ev.members) || [];
     document.getElementById('existingMembersPickWrap').innerHTML = members.length > 0
       ? `<div class="form-label">O tocá tu nombre si ya estás en la fiesta:</div>
          <div style="display:flex; gap:6px; flex-wrap:wrap;">
            ${members.map((m) => `
              <button type="button" class="profile-chip" data-quick-login="${escHtml(m.id)}">
-               <span class="mini-pet">${ART.renderPet(m.petId, ev.theme, 26)}</span>
+               <span class="mini-pet">${ART.renderPet(m.petId, themeId, 26)}</span>
                <span>${escHtml(m.name)}</span>
              </button>
            `).join('')}
@@ -1084,6 +1200,14 @@
     document.getElementById('btnOpenJoinCode').addEventListener('click', openJoinCodeModal);
     document.getElementById('btnShareLink').addEventListener('click', openShareModal);
     document.getElementById('btnOpenSettings').addEventListener('click', openSettingsModal);
+    document.getElementById('btnOpenMembers').addEventListener('click', () => {
+      renderMembersModal();
+      openModal('modalMembers');
+    });
+    document.getElementById('btnDeleteCurrentEvent').addEventListener('click', async () => {
+      const ev = getActiveEvent();
+      if (ev) await deleteEventByCode(ev.code);
+    });
     document.getElementById('btnAddBottle').addEventListener('click', openAddBottleModal);
     document.getElementById('btnAddRecipe').addEventListener('click', openAddRecipeModal);
     document.getElementById('btnAddRecipeIngRow').addEventListener('click', addRecipeIngRow);
@@ -1130,18 +1254,19 @@
       const name = document.getElementById('profileNameInput').value.trim();
       if (!name) return;
       const ev = getActiveEvent();
-      let member = ev.members.find((m) => m.name.toLowerCase() === name.toLowerCase());
+      let member = ev && ev.members.find((m) => m.name.toLowerCase() === name.toLowerCase());
       if (member) {
         member.petId = ui.selectedProfilePet;
       } else {
         member = { id: STORAGE.uid('mem'), name, petId: ui.selectedProfilePet };
-        ev.members.push(member);
+        if (ev) ev.members.push(member);
       }
       state.currentUser = { ...member };
-      ensureUserInEvent(ev, state.currentUser);
-      persist(true);
+      if (ev) ensureUserInEvent(ev, state.currentUser);
+      persist(Boolean(ev));
       applyTheme();
       if (ui.view === 'event') renderActiveTab();
+      else renderHome();
       closeModal('modalProfile');
       showToast(`¡Hola ${name}! 🐾`);
     });
@@ -1300,13 +1425,14 @@
       const delHome = t.closest('[data-del-home-event]');
       if (delHome) {
         e.stopPropagation();
-        const code = delHome.dataset.delHomeEvent;
-        const ev = state.events.find((x) => x.code === code);
-        if (!ev || !confirm(`¿Quitar "${ev.name}" de tus fiestas?`)) return;
-        state.events = state.events.filter((x) => x.code !== code);
-        if (state.activeCode === code) state.activeCode = state.events[0].code;
-        STORAGE.saveStateLocal(state);
-        renderHome();
+        await deleteEventByCode(delHome.dataset.delHomeEvent);
+        return;
+      }
+
+      // Invitar desde modal Quiénes están
+      if (t.closest('#btnInviteFromMembers')) {
+        closeModal('modalMembers');
+        openShareModal();
         return;
       }
 
