@@ -888,6 +888,8 @@
   function addItemToShoppingList({ ingId = null, name, qtyText, packs = 1, assignedTo = null }) {
     const ev = getActiveEvent();
     const numPacks = Math.max(0.25, Number(packs) || 1);
+    const adderId = state.currentUser ? state.currentUser.id : null;
+    const adderName = state.currentUser ? state.currentUser.name : null;
     const existing = ev.shoppingList.find((it) =>
       !it.bought && ((ingId && it.ingId === ingId) || (!ingId && it.name.toLowerCase() === name.toLowerCase()))
     );
@@ -895,6 +897,10 @@
       existing.packs = numPacks;
       existing.qtyText = qtyText;
       if (assignedTo && !existing.assignedTo) existing.assignedTo = assignedTo;
+      if (!existing.addedByName && adderName) {
+        existing.addedById = adderId;
+        existing.addedByName = adderName;
+      }
       return false;
     }
     ev.shoppingList.push({
@@ -904,6 +910,8 @@
       packs: numPacks,
       qtyText,
       assignedTo,
+      addedById: adderId,
+      addedByName: adderName,
       bought: false,
       addedToBar: 0
     });
@@ -976,6 +984,7 @@
           : `<div class="member-cards-grid">
               ${members.map((m) => {
                 const items = list.filter((i) => i.assignedTo === m.id);
+                const addedItems = list.filter((i) => i.addedById === m.id || (!i.addedById && i.addedByName && i.addedByName.toLowerCase() === m.name.toLowerCase()));
                 const isMe = myId && myId === m.id;
                 return `
                   <div class="member-card ${isMe ? 'is-me' : ''}">
@@ -999,6 +1008,11 @@
                             </li>
                           `).join('')}
                         </ul>`}
+                    ${addedItems.length > 0
+                      ? `<div class="helper-note" style="margin-top:4px; padding-top:6px; border-top:1px dashed var(--paper-border);">
+                          📝 <strong>Agregó a la lista:</strong> ${escHtml(addedItems.map((a) => a.name).join(', '))}
+                        </div>`
+                      : ''}
                   </div>
                 `;
               }).join('')}
@@ -1026,13 +1040,17 @@
       </div>
       ${visible.map((item) => {
         const assignedMember = members.find((m) => m.id === item.assignedTo);
+        const addedByMember = item.addedById ? members.find((m) => m.id === item.addedById) : null;
+        const addedByLabel = addedByMember ? addedByMember.name : item.addedByName;
         const isMine = myId && item.assignedTo === myId;
         return `
           <div class="shopping-item ${item.bought ? 'bought' : ''}">
             <input type="checkbox" class="shop-check" data-shop-toggle="${escHtml(item.id)}" ${item.bought ? 'checked' : ''} aria-label="Comprado" />
             <div class="shop-info">
               <div class="shop-title">${escHtml(item.name)}</div>
-              <div class="shop-sub">${escHtml(item.qtyText || '1 unidad')}</div>
+              <div class="shop-sub">
+                ${escHtml(item.qtyText || '1 unidad')}${addedByLabel ? ` · <span>Agregó: <strong>${escHtml(addedByLabel)}</strong></span>` : ''}
+              </div>
             </div>
             <div class="shop-assign-wrap">
               ${assignedMember ? ART.renderPet(assignedMember.petId, ev.theme, 28) : ''}
